@@ -407,6 +407,12 @@ la raison « à relancer sur Opus », sans bricoler.
     Les comptes de l'instance de dev n'existent pas : ils se créent à la recette R1.
 - **Reste après la phase 6** : tout ce qui est « à vérifier à la main » du cahier de recette ; le widget ne se
   rafraîchit pas seul après un changement fait depuis le chat (bouton « Actualiser »).
+- **Première tentative de recette (2026-11-24, orchestrateur)** : instance de dev démarrée par l'utilisateur
+  (3210), plugin installé (`timon plugin add`, via les shims asdf pour `npm`) mais **ignoré par le daemon :
+  non signé sur une instance sans licence**. Recette suspendue. Script corrigé (ports 3210/3220, refus de
+  3010 et 3110) ; prérequis ajoutés en tête du cahier de recette. **Prochaine étape, décision de
+  l'utilisateur** : licence payante (puis reprendre à R1.2) ou signature du package par l'éditeur de Timon.
+  Tests sur `main` : 85/85.
 
 ## Journal des décisions
 
@@ -524,6 +530,26 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
 
 Rempli phase après phase, finalisé en phase 6. C'est ce que l'utilisateur lit à la fin.
 
+### ⚠ Prérequis constatés à la première tentative de recette (2026-11-24, orchestrateur)
+
+1. **Licence payante obligatoire.** Sur une Timon sans licence (édition gratuite, `licence=unlicensed:missing`
+   au démarrage), le daemon ignore tout plugin non signé, **même avec `developer.unsignedPlugins: true`**.
+   Log constaté : `[plugins] mission-tags ignored (unsigned): SIGNATURE absent`. Le message de
+   `timon plugin add` (« `developer.unsignedPlugins` is false ») est trompeur : la vraie cause est la licence.
+   Sans licence : **aucune étape R1-R28 n'est faisable**. Deux voies : activer une licence payante sur
+   l'instance de dev (R1.2), ou faire signer le package par l'éditeur de Timon (voir /plugins/publishing).
+   La version gratuite ne permet de toute façon qu'un compte : R1.6 et R7 exigent une licence pro.
+2. **Ports.** La Timon principale occupe 3010 (daemon) **et 3110 (interface, `app.listen.port`)**.
+   L'instance de dev utilise donc **3210 (daemon) et 3220 (interface)** ; le script refuse 3010 et 3110.
+3. **`npm` introuvable** pour `timon plugin add` : Node vient d'asdf, dont les shims ne sont pas dans le PATH
+   des shells non interactifs. Préfixer : `export PATH="$HOME/.asdf/shims:$PATH"`. Les tests se lancent avec
+   `node --test test/*.test.mjs` une fois ce PATH posé.
+4. **Pas d'interface web sur l'instance de dev** : son log affiche `[web-app] disabled (app.enabled = false)`.
+   Il reste à trouver comment l'afficher (sélecteur de machine de l'app desktop ?) avant R5, R8 et la suite.
+5. Toutes les commandes `timon` vers l'instance de dev demandent les deux variables :
+   `TIMON_HOME=~/.timon-dev/mission-tags TIMON_API=http://127.0.0.1:3210` (`sh scripts/dev-instance.sh env`
+   les affiche).
+
 ### Phase 1 — ce que les tests automatiques prouvent déjà (pas à refaire à la main)
 CRUD des tags (nom, couleur, doublon sans casse → 409), CRUD et ordre des vues, règles par défaut puis
 modifiées, archive / désarchive / filtres `archived`, filtres par tags (`all`/`any`) et texte, un compte B ne
@@ -532,11 +558,11 @@ le prompt et le résumé d'une mission ne sortent jamais.
 
 ### Phase 1 — à vérifier à la main (instance de dev, pas la Timon principale)
 - **R1. Installer le plugin sur une instance de dev.** Depuis le dossier du plugin :
-  1. `sh scripts/dev-instance.sh init` → écrit `~/.timon-dev/mission-tags/timon.config.json` (port 3110,
+  1. `sh scripts/dev-instance.sh init` → écrit `~/.timon-dev/mission-tags/timon.config.json` (daemon 3210, interface 3220,
      `developer.unsignedPlugins: true`).
   2. `TIMON_HOME=~/.timon-dev/mission-tags timon license activate <clé>` → licence valide sur cette instance.
-  3. Dans un terminal dédié : `sh scripts/dev-instance.sh start` → le daemon de dev écoute sur 3110 (Ctrl-C
-     l'arrête). Créer le premier compte dans l'app sur `http://127.0.0.1:3110` (identifiants au choix,
+  3. Dans un terminal dédié : `sh scripts/dev-instance.sh start` → le daemon de dev écoute sur 3210 (Ctrl-C
+     l'arrête). Créer le premier compte dans l'app sur `http://127.0.0.1:3210` (identifiants au choix,
      à noter ici en phase 6).
   4. `sh scripts/dev-instance.sh install` puis `TIMON_HOME=~/.timon-dev/mission-tags timon plugin list` →
      `mission-tags` est `active` (pas `skipped:migration`).
@@ -562,7 +588,7 @@ invalide, réponse sans données du compte ; `apply(ctx)` branche routes, évén
 skill impossible à écrire.
 
 ### Phase 2 — à vérifier à la main (instance de dev de R1, pas la Timon principale)
-Prérequis : R1 fait (instance sur le port 3110, plugin installé, compte créé). Les réponses JSON se lisent dans
+Prérequis : R1 fait (instance sur le port 3210, plugin installé, compte créé). Les réponses JSON se lisent dans
 le navigateur connecté à l'instance de dev, à l'adresse indiquée (le navigateur porte la session).
 - **R4. Permissions sensibles à l'installation.** À l'étape R1.4, la fiche d'installation liste `skills:write`
   et `http:public` comme sensibles → les accepter (c'est R2). `TIMON_HOME=~/.timon-dev/mission-tags timon plugin list`
@@ -572,13 +598,13 @@ le navigateur connecté à l'instance de dev, à l'adresse indiquée (le navigat
      attacher la skill `mission-tags-feature` → la skill apparaît dans la liste des skills (installée par le plugin).
   2. Lui lancer une mission dont le titre commence par `[ACME-WEB]` (ex. « [ACME-WEB] Add a contact form »,
      renommer la conversation si le titre généré n'a pas le préfixe).
-  3. Ouvrir `http://127.0.0.1:3110/api/plugins/mission-tags/missions` → la mission porte `ACME-WEB`
+  3. Ouvrir `http://127.0.0.1:3210/api/plugins/mission-tags/missions` → la mission porte `ACME-WEB`
      (`#3b82f6`, `source: rule`), `Coder` (`#22c55e`, `rule`) et, après la première réponse de l'agent, un tag de
      kind `feature` (`#ec4899`, `source: agent`) de ~3 mots.
   4. Si le tag feature manque : regarder dans la conversation la commande `curl` de l'agent et sa réponse
      (404 = mission non vue par le plugin ; 404 `plugin_unknown` = l'agent a envoyé un en-tête `Authorization`).
 - **R6. Héritage tâche → mission.** Créer une tâche Kanban « [ACME-API] Demo task » assignée à `acme-web.coder`.
-  1. `http://127.0.0.1:3110/api/plugins/mission-tags/tasks` → la tâche porte `ACME-API` et `Coder`.
+  1. `http://127.0.0.1:3210/api/plugins/mission-tags/tasks` → la tâche porte `ACME-API` et `Coder`.
   2. Quand le dispatcher l'a lancée (statut IN_PROGRESS), `…/missions` → sa mission porte `ACME-API` et `Coder`
      en `source: inherited`.
 - **R7. Deux comptes.** Avec le second compte de R1.6, refaire R5.2 : ses tags n'apparaissent pas dans
@@ -669,7 +695,7 @@ complet, build à jour) et `timon plugin check` sans erreur autre que « non sig
   si `developer.unsignedPlugins` est ouvert dans la config. Puis `timon plugin add <archive>` et accepter les deux
   permissions sensibles. Rien de cela n'a été fait par les missions.
 - **Comptes de l'instance de dev** : aucun n'a été créé (D14). À R1.3 vous créez le premier compte dans l'app
-  sur `http://127.0.0.1:3110` avec l'identifiant et le mot de passe de votre choix ; pour R1.6 un second compte du
+  sur `http://127.0.0.1:3210` avec l'identifiant et le mot de passe de votre choix ; pour R1.6 un second compte du
   même écran, avec le rôle `plugin:mission-tags`. Notez-les ici si vous voulez les retrouver.
 - **Décisions à valider** : D3 (permission `http:public`, R2), la règle « agent » (R3), D8, D13, et la limite
   principale : la liste native de gauche reste en vrac.

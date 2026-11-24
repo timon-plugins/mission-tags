@@ -15,13 +15,17 @@
 set -eu
 
 DEV_HOME="${MISSION_TAGS_DEV_HOME:-$HOME/.timon-dev/mission-tags}"
-DEV_PORT="${MISSION_TAGS_DEV_PORT:-3110}"
+DEV_PORT="${MISSION_TAGS_DEV_PORT:-3210}"
+APP_PORT="${MISSION_TAGS_DEV_APP_PORT:-3220}"
 PLUGIN_DIR="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 
 case "$DEV_HOME" in
   "$HOME/.timon"|"$HOME/.timon/"*) echo "refused: $DEV_HOME is the main Timon home" >&2; exit 64 ;;
 esac
-if [ "$DEV_PORT" = "3010" ]; then echo "refused: 3010 is the main instance's port" >&2; exit 64; fi
+# 3010 and 3110 are the main instance's daemon and app ports (daemon.listen.port, app.listen.port).
+for p in "$DEV_PORT" "$APP_PORT"; do
+  case "$p" in 3010|3110) echo "refused: $p is a port of the main Timon instance" >&2; exit 64 ;; esac
+done
 
 # Packaged Timon: <app>/Contents/cli/timon → <app>/Contents/Resources/{node/node,orchestrator}
 resolve_runtime() {
@@ -44,9 +48,10 @@ case "$cmd" in
     if [ -f "$DEV_HOME/timon.config.json" ]; then
       echo "kept existing $DEV_HOME/timon.config.json"
     else
-      printf '{\n  "daemon": { "listen": { "host": "127.0.0.1", "port": %s } },\n  "developer": { "unsignedPlugins": true }\n}\n' "$DEV_PORT" > "$DEV_HOME/timon.config.json"
-      echo "wrote $DEV_HOME/timon.config.json (port $DEV_PORT, unsigned plugins allowed)"
+      printf '{\n  "daemon": { "listen": { "host": "127.0.0.1", "port": %s } },\n  "app": { "listen": { "host": "127.0.0.1", "port": %s } },\n  "developer": { "unsignedPlugins": true }\n}\n' "$DEV_PORT" "$APP_PORT" > "$DEV_HOME/timon.config.json"
+      echo "wrote $DEV_HOME/timon.config.json (daemon $DEV_PORT, app $APP_PORT, unsigned plugins allowed)"
     fi
+    echo "Unsigned plugins only load on a licensed instance (the free edition ignores them)."
     echo "Next: a licence on this instance (TIMON_HOME=$DEV_HOME timon license activate <key>), then '$0 start'."
     ;;
   env)
@@ -57,7 +62,7 @@ case "$cmd" in
     resolve_runtime
     [ -f "$DEV_HOME/timon.config.json" ] || { echo "run '$0 init' first" >&2; exit 64; }
     cd "$ORCH"
-    TIMON_HOME="$DEV_HOME" PORT="$DEV_PORT" exec "$TIMON_NODE" dist/index.js
+    TIMON_HOME="$DEV_HOME" PORT="$DEV_PORT" TIMON_APP_PORT="$APP_PORT" exec "$TIMON_NODE" dist/index.js
     ;;
   check)
     shift
