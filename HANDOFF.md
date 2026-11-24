@@ -134,6 +134,32 @@ Chaque route vérifie que la mission ou la tâche est visible du compte appelant
 6. **Question ouverte utilisateur** — sur la règle « agent », l'utilisateur a ajouté une remarque qui est
    arrivée illisible (compressée par un outil). La lui redemander au début de la phase 2.
 
+### Résultats des spikes de la phase 1 (2026-11-24, lus dans le code du daemon 0.1.7 installé)
+
+**6.1 — un agent qui appelle une route du plugin : NON, il reçoit 404.**
+- Une mission porte `TIMON_API_TOKEN` (et `TIMON_MISSION_ID`, `TIMON_API` dans son environnement :
+  `dist/agent.js`). Ce jeton s'authentifie (`plugins-bundled/http/auth.js`) avec `user` = propriétaire de la
+  mission, mais ses permissions = `MISSION_TOKEN_PERMISSIONS ∩ droits du compte` (`dist/users/permissions.js`) :
+  `kanban:*`, `missions:read`, `agents:manage`, `skills:manage`… **jamais `plugin:<id>`**.
+- Le routeur d'un plugin (`dist/plugins/context.js`, `router()`) répond `404 plugin_unknown` si
+  `thirdPartyPluginVisible(viewer, id)` est faux, c.-à-d. sans `plugin:<id>` ni `*`. Donc l'appel d'un agent
+  ne touche jamais le handler.
+- Seule exception : un compte « développeur » (superadmin + licence `planId: internal`) reçoit `*`. Pas un
+  cas général : on ne s'appuie pas dessus.
+- `timon_http_call` ne sert pas : il appelle un hôte externe sous un secret du coffre, pas le daemon.
+- Si la requête passait, `ctx.user()` serait bien le propriétaire de la mission (`dist/plugins/als.js`).
+- **Conséquence pour la phase 2** : le mécanisme « l'agent appelle `POST /missions/:id/feature` avec sa
+  session » ne marche pas. Voir la décision D3 du journal pour le mécanisme de remplacement.
+
+**6.2 — `ctx.missions.list` au-delà de 50 : pas de plafond, pas de curseur.**
+- `host.missions.list` → `scopedDb(viewer).listMissions(opts.limit ?? 50, agents, status)` : `limit` passe tel
+  quel au SQL (`LIMIT ?`), aucun maximum ; ni `offset` ni curseur ; ordre « plus récentes d'abord ».
+- `ctx.missions.get(id)` retrouve n'importe quelle mission du compte, quel que soit son âge.
+- **Choix (D2)** : sans filtre de tag ni `archived=only`, `GET /missions` lit les N plus récentes (200 par
+  défaut, `limit` ≤ 1000, `window.truncated` le signale). Avec un filtre de tag ou `archived=only`, il part
+  des tables locales (`mission_tags`, `archives`) et lit chaque mission par `get(id)` (≤ 500) : un tag sur une
+  vieille mission la retrouve. Pas de copie locale du titre/agent tant que ça suffit.
+
 ---
 
 ## 7. Exécution autonome (décidé 2026-11-24)
@@ -190,6 +216,7 @@ la raison « à relancer sur Opus », sans bricoler.
 - Handlers `mission_started`, `mission_title_changed`, `task_created`, `task_updated` ; ignorer
   `origin.kind === 'plugin' && origin.id === ctx.id`.
 - Héritage tâche → mission. Route `/missions/:id/feature` + skill `ctx.skills.put`.
+  **Revu après le spike 6.1** : l'agent passe par la route publique `POST /agent/feature` (décision D3).
 - Tests : règles, héritage, tag manuel non écrasé par une règle.
 
 ### Phase 3 — widget
@@ -235,19 +262,91 @@ la raison « à relancer sur Opus », sans bricoler.
 
 - **Phase 0 (faite, 2026-11-24)** : faisabilité vérifiée dans la doc, décisions prises avec l'utilisateur,
   ce document. Aucun code, aucun commit ; le dossier n'est pas encore un dépôt git (à `git init` en phase 1).
-- **Phase 1** : à faire.
+- **Phase 1 (faite, 2026-11-24, branche `timon/task/c37f2821-…`, commit `451eaea` + ce commit de doc)** :
+  - Le dépôt git existait déjà (worktree Timon) : pas de `git init`.
+  - `package.json` : `type: module`, `files` = `lib/`, `migrations/`, `README.md` ; manifeste `apiVersion: 15`,
+    `kind: ["widget"]`, slot `cockpit.widget`, permissions `storage:sql` + `missions:read` seulement
+    (`events:subscribe`, `kanban:read`, `skills:write` arrivent en phase 2 avec le code qui s'en sert).
+  - `migrations/001-init.sql` : les 6 tables de la section 4 (noms de tag/vue uniques sans casse).
+  - `lib/validate.js` (entrées), `lib/store.js` (SQL, tout filtré par `user_id`), `lib/routes.js` (handlers,
+    `ctx.user()` lu à chaque requête, 401 sans compte, 404 mission invisible), `lib/index.js` (`apply`),
+    `lib/client.js` (carte provisoire : compte les tags ; le vrai widget = phase 3).
+  - Routes faites : toutes celles de la section 5 sauf `/tasks*` et `/missions/:id/feature`.
+    `GET /missions` accepte `tags`, `match=all|any`, `q`, `archived=hide|show|only`, `view`, `limit`.
+    `PUT /missions/:id/tags` remplace les tags `source='user'` et laisse ceux des règles (un tag de règle
+    listé par l'utilisateur devient `user`).
+  - Tests : `test/*.test.mjs` (node:test + node:sqlite à la place de `ctx.sql`, migrations réelles appliquées).
+    Lancer : `<node ≥ 22.13> --test "test/*.test.mjs"` (pas de Node sur le PATH ici : celui de Timon,
+    `<Timon.app>/Contents/Resources/node/node`). **23/23 verts** sur la première série (tags, vues, règles,
+    archives, isolation A/B, 401, 404). `test/entry.test.mjs` (câblage de `apply(ctx)` + manifeste) a été ajouté
+    ensuite et **n'a pas pu être exécuté** : le garde de permissions de la mission non surveillée a refusé
+    toute nouvelle exécution de `node`. À lancer au début de la phase 2.
+  - `timon plugin check . --deny <nom> --deny <domaine> --deny tss` : **0 erreur**, 2 avertissements attendus
+    (`unsigned` ; `npm-missing` : pas de npm sur la machine, la liste des fichiers vient de `files`).
+  - Spikes 6.1 et 6.2 : faits, résultats en section 6.
+  - **Instance de dev : PAS créée** (voir D1). `scripts/dev-instance.sh` (non livré) la prépare.
+- **Restes pour la phase 2** : lancer `test/entry.test.mjs` ; appliquer D3 (mécanisme du tag feature) ;
+  créer l'instance de dev si la mission le peut (D1) ; ajouter `events:subscribe`, `kanban:read`, `skills:write`.
 
 ## Journal des décisions
 
 Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives écartées, justification.
 
-- (vide)
+- **D1 — 2026-11-24, phase 1 — instance de dev non démarrée, tests sur doublures.** Une mission non
+  surveillée ne peut pas lancer un daemon qui ne s'arrête pas (règle du runtime), l'écriture de
+  `~/.timon-dev/…` a été refusée par le garde de permissions, et l'instance demande sa propre licence
+  (`timon license activate`, geste de l'utilisateur qui engage un poste). Écarté : démarrer le daemon en tâche
+  de fond (interdit), installer sur la Timon principale (interdit). Retenu : tests automatiques sur doublures
+  fidèles (vraie migration SQLite, routeur Express minimal, `ctx.missions` bornée par compte comme le daemon)
+  + `scripts/dev-instance.sh init|start|install|check` pour l'utilisateur ou une phase qui le pourra. Le test
+  « via le vrai chargeur » reste à faire (cahier de recette R1).
+- **D2 — 2026-11-24, phase 1 — liste des missions sans copie locale.** Voir 6.2. Écarté : stocker
+  titre/agent à `mission_started` dès maintenant (doublon de données, à garder si la phase 3 montre un besoin
+  de tri/recherche sur tout l'historique sans filtre de tag). Réversible : une migration 002 suffit.
+- **D3 — 2026-11-24, phase 1 — tag feature : l'agent ne peut pas appeler la route avec sa session (6.1).**
+  Mécanisme retenu pour la phase 2, le plus étroit qui marche pour tout compte :
+  - garder `POST /missions/:id/feature` pour un utilisateur connecté (widget, CLI) ;
+  - ajouter UNE route publique `POST /agent/feature` (manifeste `routes.publicPaths`, permission sensible
+    `http:public`), corps `{ missionId, label }` : l'agent l'appelle avec `TIMON_API` et `TIMON_MISSION_ID` de
+    son environnement (curl, consigne de la skill) ;
+  - la route n'accepte qu'une mission **enregistrée par le plugin à `mission_started`** (table `seen_missions`
+    `(mission_id, user_id, ended)`, remplie dans l'identité du propriétaire) et **pas encore terminée**
+    (`mission_complete`) ; le tag est écrit pour ce propriétaire ; label validé (≤ 48 car.), un seul tag feature
+    par mission. Timon borne déjà la route : 60 req/min/adresse, 64 Ko, POST cross-site refusé.
+  - Risque accepté : un processus local qui connaît l'UUID d'une mission en cours peut changer son tag
+    feature (effet cosmétique, compte du propriétaire uniquement).
+  - Écartés : agent « boîte aux lettres » créé par le plugin + `messages:read` (crée un agent visible chez
+    l'utilisateur, deux permissions sensibles, pas d'événement → sondage) ; lire la réponse de l'agent
+    (`missions:transcript`, exclu par la section 2) ; dépendre du compte développeur.
+  - **À confirmer par l'utilisateur à la recette** (ajout d'une permission sensible `http:public`). Si refusé :
+    retirer la route publique, le tag feature reste posable à la main.
 
 ## Cahier de recette
 
 Rempli phase après phase, finalisé en phase 6. C'est ce que l'utilisateur lit à la fin.
 
-- (vide)
+### Phase 1 — ce que les tests automatiques prouvent déjà (pas à refaire à la main)
+CRUD des tags (nom, couleur, doublon sans casse → 409), CRUD et ordre des vues, règles par défaut puis
+modifiées, archive / désarchive / filtres `archived`, filtres par tags (`all`/`any`) et texte, un compte B ne
+voit ni ne modifie rien du compte A, mission d'un autre compte ou inconnue → 404, requête sans compte → 401,
+le prompt et le résumé d'une mission ne sortent jamais.
+
+### Phase 1 — à vérifier à la main (instance de dev, pas la Timon principale)
+- **R1. Installer le plugin sur une instance de dev.** Depuis le dossier du plugin :
+  1. `sh scripts/dev-instance.sh init` → écrit `~/.timon-dev/mission-tags/timon.config.json` (port 3110,
+     `developer.unsignedPlugins: true`).
+  2. `TIMON_HOME=~/.timon-dev/mission-tags timon license activate <clé>` → licence valide sur cette instance.
+  3. Dans un terminal dédié : `sh scripts/dev-instance.sh start` → le daemon de dev écoute sur 3110 (Ctrl-C
+     l'arrête). Créer le premier compte dans l'app sur `http://127.0.0.1:3110` (identifiants au choix,
+     à noter ici en phase 6).
+  4. `sh scripts/dev-instance.sh install` puis `TIMON_HOME=~/.timon-dev/mission-tags timon plugin list` →
+     `mission-tags` est `active` (pas `skipped:migration`).
+  5. Ouvrir le cockpit, ajouter la carte « Mission tags » → elle affiche « 0 tags ».
+  6. Donner le rôle d'un second compte avec `plugin:mission-tags`, créer un tag avec le premier, vérifier que
+     la carte du second affiche toujours « 0 tags ».
+- **R2. Point à confirmer (D3)** : accepter la permission sensible `http:public` pour que les agents posent le
+  tag feature eux-mêmes.
+- **R3. Point à confirmer (section 7)** : la remarque illisible sur la règle « agent ».
 
 ## Brief d'une tâche de phase
 
