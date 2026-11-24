@@ -18,25 +18,18 @@ test('lists the caller\'s recent missions, newest first, without prompt or summa
   assert.equal(res.body.window.source, 'recent')
 })
 
-test('PUT replaces the manual tags and keeps the tags put by a rule', async () => {
+test('PUT replaces the whole tag set, rule tags included (D8)', async () => {
   const { call, sql } = setup({ missions: fixtureMissions() })
   const a = await tag(call, ALICE, 'alpha')
   const b = await tag(call, ALICE, 'beta')
   const r = await tag(call, ALICE, 'ACME-BACKEND')
-  // A rule-sourced tag, as phase 2 will write it.
   sql.prepare("INSERT INTO mission_tags VALUES (?, 'm-a1', ?, 'rule', 1)").run(ALICE.id, r)
-
-  let res = await call(ALICE, 'put', '/missions/m-a1/tags', { tagIds: [a, b] })
+  let res = await call(ALICE, 'put', '/missions/m-a1/tags', { tagIds: [a, b, r] })
   assert.equal(res.status, 200)
-  assert.deepEqual(res.body.tags.map((t) => [t.name, t.source]).sort(), [['ACME-BACKEND', 'rule'], ['alpha', 'user'], ['beta', 'user']])
-
+  // A rule tag listed by the user becomes the user's choice.
+  assert.deepEqual(res.body.tags.map((t) => [t.name, t.source]).sort(), [['ACME-BACKEND', 'user'], ['alpha', 'user'], ['beta', 'user']])
   res = await call(ALICE, 'put', '/missions/m-a1/tags', { tagIds: [b] })
-  assert.deepEqual(res.body.tags.map((t) => [t.name, t.source]).sort(), [['ACME-BACKEND', 'rule'], ['beta', 'user']])
-
-  // Listing a rule tag pins it as the user's choice.
-  res = await call(ALICE, 'put', '/missions/m-a1/tags', { tagIds: [b, r] })
-  assert.deepEqual(res.body.tags.map((t) => [t.name, t.source]).sort(), [['ACME-BACKEND', 'user'], ['beta', 'user']])
-
+  assert.deepEqual(res.body.tags.map((t) => [t.name, t.source]), [['beta', 'user']])
   res = await call(ALICE, 'put', '/missions/m-a1/tags', { tagIds: [] })
   assert.deepEqual(res.body.tags, [])
 })
@@ -157,4 +150,18 @@ test('a failure of the Timon API is a logged 500 without detail', async () => {
 test('BOB sees only his own missions', async () => {
   const { call } = setup({ missions: fixtureMissions() })
   assert.deepEqual((await call(BOB, 'get', '/missions')).body.missions.map((m) => m.id), ['m-b1'])
+})
+
+test('GET /missions/:id gives the tags and archive state of one mission, 404 for another account', async () => {
+  const { call } = setup({ missions: fixtureMissions() })
+  const a = await tag(call, ALICE, 'alpha')
+  await call(ALICE, 'put', '/missions/m-a1/tags', { tagIds: [a] })
+  let res = await call(ALICE, 'get', '/missions/m-a1')
+  assert.equal(res.status, 200)
+  assert.deepEqual([res.body.archived, res.body.tags.map((t) => t.name)], [false, ['alpha']])
+  await call(ALICE, 'post', '/missions/m-a1/archive')
+  res = await call(ALICE, 'get', '/missions/m-a1')
+  assert.equal(res.body.archived, true)
+  assert.equal((await call(BOB, 'get', '/missions/m-a1')).status, 404)
+  assert.equal((await call(undefined, 'get', '/missions/m-a1')).status, 401)
 })

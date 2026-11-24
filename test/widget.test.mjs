@@ -42,7 +42,7 @@ test('fr.json has no key en.json lacks, and every key the client reads exists in
 
 test('manifest keeps the widget slot', () => {
   const pkg = json('package.json')
-  assert.deepEqual(pkg.timon.client.slots, ['cockpit.widget'])
+  assert.deepEqual(pkg.timon.client.slots, ['cockpit.widget', 'chat.message.action'])
   assert.ok(pkg.files.includes('lib/'))
   assert.match(read('src/client.js'), /frame: 'none'/)
 })
@@ -88,4 +88,13 @@ test('sortTags: most used first for the tab, then by name', () => {
   ]
   assert.deepEqual(sortTags(tags, 'missions').map((x) => x.name), ['c', 'a', 'b'])
   assert.deepEqual(sortTags(tags, 'tasks').map((x) => x.name), ['b', 'a', 'c'])
+})
+
+test('validNewTag: trims, refuses empty, long and duplicate names (any case)', async () => {
+  const { validNewTag } = await import('../src/logic.js')
+  const tags = [{ name: 'Urgent' }]
+  assert.deepEqual(validNewTag('  Release   plan ', tags), { name: 'Release plan' })
+  assert.equal(validNewTag('   ', tags).error, 'empty')
+  assert.equal(validNewTag('x'.repeat(49), tags).error, 'long')
+  assert.equal(validNewTag('urgent', tags).error, 'exists')
 })

@@ -87,9 +87,10 @@ test('a rule tag the user lists in PUT becomes manual and survives the next rule
   const w = world()
   await w.emit(ALICE, 'mission_title_changed', titled('m-1', 'acme-backend.coder', '[ACME-A] work'))
   const acme = w.store.listTags(ALICE.id).find((t) => t.name === 'ACME-A')
-  await w.call(ALICE, 'put', '/missions/m-1/tags', { tagIds: [acme.id] })
+  const coder = w.store.listTags(ALICE.id).find((t) => t.name === 'Coder')
+  await w.call(ALICE, 'put', '/missions/m-1/tags', { tagIds: [acme.id, coder.id] })
   await w.emit(ALICE, 'mission_title_changed', titled('m-1', 'acme-backend.coder', 'renamed'))
-  assert.deepEqual(w.missionTagNames(ALICE, 'm-1'), ['ACME-A:user', 'Coder:rule'])
+  assert.deepEqual(w.missionTagNames(ALICE, 'm-1'), ['ACME-A:user', 'Coder:user'])
 })
 
 test('rules are data: a disabled rule adds nothing, a new colour applies to new tags', async () => {

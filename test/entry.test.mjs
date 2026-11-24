@@ -37,6 +37,7 @@ test('apply(ctx) mounts every documented route on the plugin router', async () =
     'DELETE /tags/:id',
     'DELETE /views/:id',
     'GET /missions',
+    'GET /missions/:id',
     'GET /rules',
     'GET /tags',
     'GET /tasks',

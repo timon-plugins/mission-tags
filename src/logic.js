@@ -52,3 +52,14 @@ export function sortTags(tags, tab) {
   const count = (t) => (tab === 'tasks' ? t.task_count : t.mission_count) ?? 0
   return [...tags].sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name))
 }
+
+export const DEFAULT_NEW_COLOR = '#6366f1'
+
+/** Checks the name typed in the "new tag" field against the account's tags (names are unique, any case). */
+export function validNewTag(raw, tags) {
+  const name = String(raw).trim().replace(/\s+/g, ' ')
+  if (!name) return { error: 'empty' }
+  if (name.length > 48) return { error: 'long' }
+  if (tags.some((x) => x.name.toLowerCase() === name.toLowerCase())) return { error: 'exists' }
+  return { name }
+}

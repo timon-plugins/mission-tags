@@ -3,8 +3,8 @@
 // React and @timon/* come from the platform: never bundle them.
 
 import React from 'react'
-import { Tile, createTranslator, formatRelativeTime } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, readableOn, targetPath, sortTags } from './logic.js'
+import { Tile, createTranslator, formatRelativeTime, useChatMessage, MessageActionButton, AnchoredPopover } from '@timon/ui'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, readableOn, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -331,11 +331,25 @@ export function apply(ctx) {
     )
   }
 
-  return ctx.slots.register(
-    {
-      slot: 'cockpit.widget',
-      widget: { title: t('widget.title'), description: t('widget.description'), icon: ICON, frame: 'none', minHeight: 200 },
-    },
-    MissionTagsWidget,
-  )
+  const states = createMissionStates(call)
+  // Buttons under the agent's messages only: the user's own messages get none.
+  const chatButton = (Control) =>
+    function ChatButton() {
+      const message = useChatMessage()
+      if (!message || message.role !== 'agent' || !message.missionId) return null
+      return h(Control, { states, call, missionId: message.missionId })
+    }
+
+  const disposers = [
+    ctx.slots.register(
+      {
+        slot: 'cockpit.widget',
+        widget: { title: t('widget.title'), description: t('widget.description'), icon: ICON, frame: 'none', minHeight: 200 },
+      },
+      MissionTagsWidget,
+    ),
+    ctx.slots.register({ slot: 'chat.message.action' }, chatButton(TagControl)),
+    ctx.slots.register({ slot: 'chat.message.action' }, chatButton(ArchiveControl)),
+  ]
+  return () => disposers.forEach((d) => typeof d === 'function' && d())
 }

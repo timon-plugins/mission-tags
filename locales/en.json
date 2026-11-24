@@ -58,5 +58,20 @@
   "errors": {
     "generic": "Something went wrong. Try again.",
     "unavailable": "Mission tags is unavailable."
+  },
+  "chat": {
+    "tag": "Tag",
+    "tagTitle": "Tags of this conversation",
+    "archive": "Archive",
+    "unarchive": "Unarchive",
+    "noTags": "No tags yet. Create the first one below.",
+    "newName": "New tag",
+    "newColor": "Colour of the new tag",
+    "create": "Add",
+    "error": {
+      "empty": "Type a name for the tag.",
+      "long": "The name is too long (48 characters at most).",
+      "exists": "A tag with this name already exists."
+    }
   }
 }

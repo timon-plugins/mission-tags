@@ -36,8 +36,8 @@ test('the tags of a task pass to the mission it launches (rule and manual tags)'
   await w.emit(ALICE, 'task_created', created(w.tasks[0]))
   const urgent = await w.call(ALICE, 'post', '/tags', { name: 'Urgent', color: '#ff0000' })
   const keep = w.store.taskTags(ALICE.id, T1).map((t) => t.id)
-  await w.call(ALICE, 'put', `/tasks/${T1}/tags`, { tagIds: [urgent.body.tag.id] })
-  assert.deepEqual(w.taskTagNames(ALICE, T1), ['ACME-WEB:rule', 'Reviewer:rule', 'Urgent:user'])
+  await w.call(ALICE, 'put', `/tasks/${T1}/tags`, { tagIds: [...keep, urgent.body.tag.id] })
+  assert.deepEqual(w.taskTagNames(ALICE, T1), ['ACME-WEB:user', 'Reviewer:user', 'Urgent:user'])
   assert.equal(keep.length, 2)
 
   // The dispatcher moves it to IN_PROGRESS with its mission.

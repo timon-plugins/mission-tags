@@ -355,9 +355,24 @@ la raison « à relancer sur Opus », sans bricoler.
   - **Non vérifié** (pas d'instance de dev, D1 ; pas de React/navigateur ici) : le rendu réel, clair/sombre,
     colonne de 240 px, `formatRelativeTime` sur le format de date des missions, `ctx.navigate('/chat?mission=…')`
     → à valider à la recette R8-R10. Aucune mise en page testée au pixel.
-- **Restes pour la phase 4** : D8 (retirer un tag automatique à la main) toujours ouvert ; les boutons du chat
+- **Restes pour la phase 4 (traités en phase 4)** : D8 (retirer un tag automatique à la main) toujours ouvert ; les boutons du chat
   réutilisent `PUT /missions/:id/tags`, `POST/DELETE /missions/:id/archive`, `POST /tags`. Les vues (phase 5)
   s'ajouteront au widget : `GET/POST/PATCH/DELETE /views` existent déjà.
+
+- **Phase 4 (faite, 2026-11-24, branche `timon/task/82ae117e-…`, commits de code + commit de doc)** :
+  - Garde-fou : phase 3 (`71711d0`, `36cbd4c`) bien dans `main` au départ.
+  - **D8 implémentée** à la demande de l'utilisateur (voir le journal) : migration `003-tag-exclusions.sql`,
+    `PUT` remplace tout le jeu, exclusions respectées par règles, héritage et tag feature de l'agent.
+    `test/exclusions.test.mjs` ; 3 tests de phases 1-2 réécrits pour la nouvelle sémantique du `PUT`.
+  - Boutons **Tag** (popover : cases, création + couleur) et **Archiver / Désarchiver** sous les messages de
+    l'agent uniquement ; route `GET /missions/:id` ; `src/client.js`, `src/logic.js` (`validNewTag`),
+    `locales/{en,fr}.json` (`chat.*`), manifeste (`chat.message.action`), README. `lib/client.js` rebâti.
+  - Tests : **80/80 verts**. `timon plugin check . --deny tss` : 0 erreur, 2 avertissements attendus.
+  - **Non vérifié** (pas d'instance de dev, D1 ; pas de React ici) : rendu réel des boutons et du popover,
+    `kind: ["widget"]` suffisant pour le slot, props exactes de `MessageActionButton` / `AnchoredPopover`
+    (lues dans la doc, jamais exécutées) → recette R15-R18.
+- **Restes pour la phase 5** : les vues s'ajoutent au widget (`GET/POST/PATCH/DELETE /views` existent).
+  Le widget ne rafraîchit pas tout seul après un changement fait depuis le chat (bouton « Actualiser »).
 
 ## Journal des décisions
 
@@ -419,11 +434,17 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
   ou a démarré il y a plus de **24 h** (borne ajoutée pour une fin manquée, ex. redémarrage du daemon). Sa
   réponse ne contient que `{ mission_id, feature }` (rien du compte). La skill est réécrite à chaque chargement
   sans lecture préalable : `skills:read` n'est pas demandé. Exemples de la skill neutres (pas ceux de la section 3).
-- **D8 — 2026-11-24, phase 2 — point ouvert : retirer un tag automatique à la main.** `PUT /missions/:id/tags`
-  (phase 1) ne remplace que les tags `user` : l'utilisateur ne peut pas retirer un tag `rule`/`agent`/`inherited`.
-  Pas tranché ici (hors périmètre de la phase 2, touche l'UX du popover). Options pour la phase 3/4 : (a) `PUT`
-  remplace tout le jeu et une règle ne repose pas un tag retiré (il faudrait mémoriser les retraits) ;
-  (b) bouton « retirer » qui supprime la ligne, sachant qu'une passe de règles suivante peut la remettre.
+- **D8 — 2026-11-24, phase 2 ouverte, tranchée par l'utilisateur le 2026-11-24 (implémentée en phase 4).** Quand
+  l'utilisateur retire à la main un tag posé automatiquement (règle projet/agent, héritage, agent), sa décision
+  l'emporte : aucune règle ne le remet, ni au prochain `mission_title_changed`, ni au `task_updated`, ni à
+  l'héritage, ni l'agent avec le même libellé. Mise en œuvre : `PUT /missions/:id/tags` et `PUT /tasks/:id/tags`
+  remplacent désormais **tout** le jeu ; un tag non `user` laissé de côté est supprimé et mémorisé dans
+  `tag_exclusions` (migration 003, clé user_id + mission|task + id + tag). `addAuto` (règles, héritage) et
+  `setMissionFeature` source `agent` ignorent un tag exclu. Remettre le tag à la main (PUT, ou
+  `POST /missions/:id/feature` du même libellé) lève l'exclusion ; supprimer le tag du compte efface ses
+  exclusions. Une exclusion vise un tag précis : un autre libellé de feature posé par l'agent passe toujours.
+  Tests : `test/exclusions.test.mjs` (retiré → événement rejoué → reste absent ; vérifié en échec sans le
+  correctif).
 - **D9 — 2026-11-24, phase 2 — exemples de référence dans les tests.** Les titres de la section 3 sont repris
   tels quels dans `test/rules.test.mjs` et `test/feature.test.mjs` (demandé par la section 3) avec des agents
   fictifs `acme-*.coder` (section 10). Les tests sont hors de `files` : `--deny tss` reste propre.
@@ -440,6 +461,16 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
   dans l'onglet Tâches) ne s'affichent pas dans la barre, sauf s'ils sont sélectionnés. Les archives n'existent
   que pour les missions : l'interrupteur disparaît dans l'onglet Tâches.
   Pas de « appliquer la couleur aux tags existants » (D5) : le panneau le dit.
+
+- **D12 — 2026-11-24, phase 4 — boutons du chat.** Slot `chat.message.action` déclaré dans `client.slots` ;
+  `kind` reste `["widget"]` (point 5 de la section 6 : rien dans la doc n'exige un autre `kind` ; **non vérifié
+  sans instance**, à confirmer à la recette R15). Deux enregistrements dans le slot (Tag, Archiver) qui renvoient
+  `null` si `useChatMessage().role !== 'agent'` ou sans `missionId`. Un état par mission (tags + archive) partagé
+  par tous les boutons de la conversation, lu par la nouvelle route `GET /missions/:id` (le widget n'a pas de
+  route « une mission » ; 404 hors compte, 401 sans compte). Popover = `AnchoredPopover` (`sheet`, 280 px),
+  cases natives, création = nom + sélecteur de couleur (`#6366f1` par défaut), nom refusé côté client si vide, long
+  ou doublon (toute casse), 409 serveur affiché. Le `PUT` envoie toujours le jeu complet (D8). Écarté : composants
+  `@timon/ui` autres que `MessageActionButton` et `AnchoredPopover` (même raisonnement que D11).
 
 ## Cahier de recette
 
@@ -531,6 +562,29 @@ inutile (déjà commité).
 - **R13. Largeur et thème.** Placer le widget dans une colonne du chat à 240 px : rien ne déborde, les textes
   se replient. Tester le thème clair et le sombre : pastilles lisibles, bordures visibles.
 - **R14. Langue.** Passer l'interface en français : titres, boutons, compteur (« 1 élément » / « 3 éléments »).
+
+### Phase 4 — ce que les tests automatiques prouvent déjà
+D8 : un tag de règle, d'héritage ou posé par l'agent, retiré à la main, ne revient ni par `mission_title_changed`,
+ni par `task_updated`, ni par re-dispatch, ni par un nouvel appel de l'agent ; le remettre à la main lève
+l'exclusion ; exclusions par compte, effacées avec le tag. `PUT` remplace tout le jeu. `GET /missions/:id`
+(tags, archive, 404 autre compte, 401). Validation du nom d'un nouveau tag. Manifeste : slot déclaré, build à
+jour. **Le rendu des boutons n'est pas testé automatiquement.**
+
+### Phase 4 — à vérifier à la main (instance de dev de R1)
+Prérequis : R1 fait, une conversation avec au moins une réponse d'agent.
+- **R15. Boutons visibles.** Ouvrir la conversation → sous chaque réponse de l'agent, après Copier / Répondre,
+  deux icônes : étiquette (Tag) et boîte (Archiver). Rien sous vos propres messages. Si les icônes manquent :
+  ouvrir la console du navigateur, l'erreur dit quel slot ou `kind` est refusé (point 5 de la section 6).
+- **R16. Poser et retirer un tag.** Cliquer Tag → le panneau liste vos tags ; cocher un tag → l'icône reste
+  « active » ; recharger la page → le tag est toujours là, et dans le widget (bouton Actualiser). Décocher → disparu.
+- **R17. Créer un tag.** Dans le panneau, taper un nom + choisir une couleur + Ajouter → le tag est créé, coché sur
+  la mission, visible dans le widget avec cette couleur. Un nom déjà pris (autre casse) → message, rien créé.
+- **R18. D8.** Sur une mission `[ACME-WEB] …`, décocher `ACME-WEB` (tag de règle) → le renommer dans la
+  conversation (autre titre avec le même préfixe) → le tag ne revient pas. Le recocher → il revient, comme le vôtre.
+- **R19. Archiver.** Cliquer Archiver → la mission disparaît du widget, « Voir les archives » la ramène ; le bouton
+  est enfoncé, son libellé devient « Désarchiver » ; le recliquer la désarchive. La liste native de gauche ne change pas.
+- **R20. Clavier et petit écran.** Tab jusqu'à Tag, Entrée ouvre le panneau, Échap le ferme et rend le focus ;
+  sur un écran étroit le panneau s'ouvre en feuille.
 
 ## Brief d'une tâche de phase
 

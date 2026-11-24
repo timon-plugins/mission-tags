@@ -3,7 +3,20 @@
 Coloured tags, archiving, filters and saved views for your Timon missions and Kanban tasks.
 
 > Status: early version. The host routes, the storage, the automatic tags and the cockpit widget are in
-> place; the buttons under chat messages and saved views in the widget come next.
+> place, and so are the **Tag** and **Archive** buttons under the agent's chat messages; saved views in
+> the widget come next.
+
+## Buttons under chat messages
+
+Under each message of an agent (not yours), two buttons join Timon's own **Copy** / **Reply**:
+
+- **Tag** opens a panel listing your tags with a checkbox each, and a field with a colour picker to create
+  a new one. Ticking or unticking saves at once.
+- **Archive** / **Unarchive** (pressed when the mission is archived). Archiving only hides the mission in
+  the widget; Timon's own list on the left stays as it is.
+
+Removing a tag that was put automatically (project, agent, feature, inherited from a task) is final: no rule,
+agent or later event puts it back on that mission or task. Ticking it again lifts that.
 
 ## The widget
 
@@ -77,12 +90,13 @@ Mounted by Timon under `/api/plugins/mission-tags/`, for a signed-in account onl
 | `PATCH /tags/:id` | `{ name?, color? }` | `{ tag }` |
 | `DELETE /tags/:id` | | `204`; the tag leaves every mission and task |
 | `GET /missions` | `?tags=id1,id2&match=all\|any&q=text&archived=hide\|show\|only&view=id&limit=n` | `{ missions: [{ id, title, agent, status, started_at, ended_at, archived, archived_at, tags }], filter, window }` |
-| `PUT /missions/:id/tags` | `{ tagIds: [...] }` | Replaces the tags you set by hand; automatic tags stay. `{ mission_id, tags }` |
+| `GET /missions/:id` | | `{ mission_id, archived, archived_at, tags }` |
+| `PUT /missions/:id/tags` | `{ tagIds: [...] }` | Replaces the whole set. An automatic tag you leave out is removed and never put back; one you keep becomes yours. `{ mission_id, tags }` |
 | `POST /missions/:id/archive`, `DELETE /missions/:id/archive` | | `{ mission_id, archived, archived_at }` |
 | `POST /missions/:id/feature` | `{ label }` | Sets the mission's feature tag as yours. `{ mission_id, feature, tags }` |
 | `POST /agent/feature` (no session) | `{ missionId, label }` | `{ mission_id, feature }`; `404` mission not tracked, ended or too old; `409` feature chosen by the user or rule off |
 | `GET /tasks` | `?tags=id1,id2&match=all\|any&q=text&limit=n` | `{ tasks: [{ id, title, agent, status, type, project, mission_id, created_at, updated_at, tags }], filter, window }` |
-| `PUT /tasks/:id/tags` | `{ tagIds: [...] }` | Replaces the tags you set by hand. `{ task_id, tags }` |
+| `PUT /tasks/:id/tags` | `{ tagIds: [...] }` | Replaces the whole set, same rule as for missions. `{ task_id, tags }` |
 | `GET /views`, `POST /views`, `PATCH /views/:id`, `DELETE /views/:id` | `{ name, filter: { tags, match, q, archived }, position? }` | `{ views }` / `{ view }` / `204` |
 | `GET /rules`, `PATCH /rules/:kind` | `kind`: `project`, `agent`, `feature`; `{ color?, enabled? }` | `{ rules }` / `{ rule }` |
 

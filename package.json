@@ -33,7 +33,7 @@
       "publicPaths": [{ "method": "POST", "path": "/agent/feature" }]
     },
     "client": {
-      "slots": ["cockpit.widget"]
+      "slots": ["cockpit.widget", "chat.message.action"]
     }
   }
 }

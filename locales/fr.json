@@ -58,5 +58,20 @@
   "errors": {
     "generic": "Une erreur est survenue. Réessayez.",
     "unavailable": "Les tags de missions sont indisponibles."
+  },
+  "chat": {
+    "tag": "Tag",
+    "tagTitle": "Tags de cette conversation",
+    "archive": "Archiver",
+    "unarchive": "Désarchiver",
+    "noTags": "Aucun tag pour l'instant. Créez le premier ci-dessous.",
+    "newName": "Nouveau tag",
+    "newColor": "Couleur du nouveau tag",
+    "create": "Ajouter",
+    "error": {
+      "empty": "Saisissez un nom pour le tag.",
+      "long": "Le nom est trop long (48 caractères au plus).",
+      "exists": "Un tag de ce nom existe déjà."
+    }
   }
 }
