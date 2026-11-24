@@ -1,0 +1,35 @@
+{
+  "name": "timon-plugin-mission-tags",
+  "version": "0.1.0",
+  "description": "Coloured tags, archiving, filters and saved views for Timon missions.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js"
+  },
+  "files": [
+    "lib/",
+    "migrations/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "timon": {
+    "id": "mission-tags",
+    "apiVersion": 15,
+    "kind": ["widget"],
+    "label": "Mission tags",
+    "description": "Tag, archive, filter and save views of your missions.",
+    "permissions": ["storage:sql", "missions:read"],
+    "migrations": "migrations",
+    "client": {
+      "slots": ["cockpit.widget"]
+    }
+  }
+}
