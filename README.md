@@ -3,8 +3,8 @@
 Coloured tags, archiving, filters and saved views for your Timon missions and Kanban tasks.
 
 > Status: early version. The host routes, the storage, the automatic tags and the cockpit widget are in
-> place, and so are the **Tag** and **Archive** buttons under the agent's chat messages; saved views in
-> the widget come next.
+> place, and so are the **Tag** and **Archive** buttons under the agent's chat messages and the saved
+> views of the widget (apply, save, update, rename, reorder, delete).
 
 ## Buttons under chat messages
 
@@ -98,6 +98,7 @@ Mounted by Timon under `/api/plugins/mission-tags/`, for a signed-in account onl
 | `GET /tasks` | `?tags=id1,id2&match=all\|any&q=text&limit=n` | `{ tasks: [{ id, title, agent, status, type, project, mission_id, created_at, updated_at, tags }], filter, window }` |
 | `PUT /tasks/:id/tags` | `{ tagIds: [...] }` | Replaces the whole set, same rule as for missions. `{ task_id, tags }` |
 | `GET /views`, `POST /views`, `PATCH /views/:id`, `DELETE /views/:id` | `{ name, filter: { tags, match, q, archived }, position? }` | `{ views }` / `{ view }` / `204` |
+| `PUT /views/order` | `{ ids: [...] }` | Listed views first, in that order; unknown ids ignored, the others follow. `{ views }` |
 | `GET /rules`, `PATCH /rules/:kind` | `kind`: `project`, `agent`, `feature`; `{ color?, enabled? }` | `{ rules }` / `{ rule }` |
 
 A mission or task that is not yours, or no longer exists, answers `404`. A request without a

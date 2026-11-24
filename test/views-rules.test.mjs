@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { setup, ALICE, fixtureMissions } from './helpers.mjs'
+import { setup, ALICE, BOB, fixtureMissions } from './helpers.mjs'
 
 test('creates, lists in order, edits and deletes a view', async () => {
   const { call } = setup()
@@ -68,4 +68,19 @@ test('rules: neutral defaults, then the account\'s own colour and switch', async
   assert.equal((await call(ALICE, 'patch', '/rules/agent', { enabled: 'yes' })).status, 400)
   assert.equal((await call(ALICE, 'patch', '/rules/agent', { color: 'blue' })).status, 400)
   assert.equal((await call(ALICE, 'patch', '/rules/agent', {})).status, 400)
+})
+
+test('PUT /views/order reorders, ignores unknown ids, keeps unlisted views after, per account', async () => {
+  const { call } = setup()
+  const ids = []
+  for (const n of ['A', 'B', 'C']) ids.push((await call(ALICE, 'post', '/views', { name: n })).body.view.id)
+  const r = await call(ALICE, 'put', '/views/order', { ids: [ids[2], 'nope', ids[2], ids[0]] })
+  assert.equal(r.status, 200)
+  assert.deepEqual(r.body.views.map((v) => v.name), ['C', 'A', 'B'])
+  assert.deepEqual((await call(ALICE, 'get', '/views')).body.views.map((v) => v.position), [0, 1, 2])
+  assert.equal((await call(ALICE, 'put', '/views/order', { ids: 'x' })).status, 400)
+  // Another account cannot reorder (or even see) these views.
+  const b = await call(BOB, 'put', '/views/order', { ids: [ids[1]] })
+  assert.deepEqual(b.body.views, [])
+  assert.deepEqual((await call(ALICE, 'get', '/views')).body.views.map((v) => v.name), ['C', 'A', 'B'])
 })

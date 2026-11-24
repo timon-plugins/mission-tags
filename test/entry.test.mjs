@@ -52,6 +52,7 @@ test('apply(ctx) mounts every documented route on the plugin router', async () =
     'POST /views',
     'PUT /missions/:id/tags',
     'PUT /tasks/:id/tags',
+    'PUT /views/order',
   ])
 
   as(ALICE)

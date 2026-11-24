@@ -73,5 +73,28 @@
       "long": "Le nom est trop long (48 caractères au plus).",
       "exists": "Un tag de ce nom existe déjà."
     }
+  },
+  "views": {
+    "title": "Vues",
+    "none": "Aucune vue enregistrée. Réglez des filtres, puis enregistrez-les sous un nom.",
+    "apply": "Appliquer la vue {name}",
+    "active": "{name}, appliquée",
+    "save": "Enregistrer les filtres actuels",
+    "name": "Nom de la vue",
+    "namePlaceholder": "Nom de la vue",
+    "saveButton": "Enregistrer",
+    "update": "Mettre à jour {name} avec les filtres actuels",
+    "rename": "Renommer {name}",
+    "renameConfirm": "Renommer",
+    "cancel": "Annuler",
+    "up": "Monter {name}",
+    "down": "Descendre {name}",
+    "delete": "Supprimer {name}",
+    "deleteConfirm": "Supprimer la vue {name} ? Les tags et les missions ne changent pas.",
+    "error": {
+      "empty": "Saisissez un nom pour la vue.",
+      "long": "Le nom est trop long (64 caractères au plus).",
+      "exists": "Une vue de ce nom existe déjà."
+    }
   }
 }

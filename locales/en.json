@@ -73,5 +73,28 @@
       "long": "The name is too long (48 characters at most).",
       "exists": "A tag with this name already exists."
     }
+  },
+  "views": {
+    "title": "Views",
+    "none": "No saved view yet. Set filters, then save them under a name.",
+    "apply": "Apply view {name}",
+    "active": "{name}, applied",
+    "save": "Save current filters",
+    "name": "View name",
+    "namePlaceholder": "View name",
+    "saveButton": "Save",
+    "update": "Update {name} with the current filters",
+    "rename": "Rename {name}",
+    "renameConfirm": "Rename",
+    "cancel": "Cancel",
+    "up": "Move {name} up",
+    "down": "Move {name} down",
+    "delete": "Delete {name}",
+    "deleteConfirm": "Delete the view {name}? Tags and missions are not affected.",
+    "error": {
+      "empty": "Type a name for the view.",
+      "long": "The name is too long (64 characters at most).",
+      "exists": "A view with this name already exists."
+    }
   }
 }

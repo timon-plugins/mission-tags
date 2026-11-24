@@ -63,3 +63,49 @@ export function validNewTag(raw, tags) {
   if (tags.some((x) => x.name.toLowerCase() === name.toLowerCase())) return { error: 'exists' }
   return { name }
 }
+
+/** The filter a view stores, from the widget's state. */
+export function viewFilterOf({ tags = [], match = 'all', q = '', archives = false } = {}) {
+  return { tags: [...tags], match: match === 'any' ? 'any' : 'all', q: String(q).trim(), archived: archives ? 'show' : 'hide' }
+}
+
+/** Widget state from a stored view filter (`archived: 'only'` shows archives too). */
+export function stateOfView(filter = {}) {
+  return {
+    selected: Array.isArray(filter.tags) ? [...filter.tags] : [],
+    match: filter.match === 'any' ? 'any' : 'all',
+    text: typeof filter.q === 'string' ? filter.q : '',
+    archives: filter.archived === 'show' || filter.archived === 'only',
+  }
+}
+
+/** True when the current filter is exactly the one the view stores (tags compared as a set). */
+export function sameFilter(a, b) {
+  const norm = (f) => {
+    const s = stateOfView(f)
+    return viewFilterOf({ tags: s.selected, match: s.match, q: s.text, archives: s.archives })
+  }
+  const x = norm(a)
+  const y = norm(b)
+  return x.match === y.match && x.q === y.q && x.archived === y.archived && x.tags.length === y.tags.length && x.tags.every((id) => y.tags.includes(id))
+}
+
+/** Checks a view name against the account's views (unique, any case); `exceptId` is the view being renamed. */
+export function validViewName(raw, views, exceptId) {
+  const name = String(raw).trim().replace(/\s+/g, ' ')
+  if (!name) return { error: 'empty' }
+  if ([...name].length > 64) return { error: 'long' }
+  if (views.some((v) => v.id !== exceptId && v.name.toLowerCase() === name.toLowerCase())) return { error: 'exists' }
+  return { name }
+}
+
+/** Moves `id` one step (-1 up, +1 down) in a list of ids. Out of range: unchanged. */
+export function moveId(ids, id, step) {
+  const from = ids.indexOf(id)
+  const to = from + step
+  if (from < 0 || to < 0 || to >= ids.length) return ids
+  const out = [...ids]
+  out.splice(from, 1)
+  out.splice(to, 0, id)
+  return out
+}

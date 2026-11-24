@@ -4,7 +4,7 @@
 
 import React from 'react'
 import { Tile, createTranslator, formatRelativeTime, useChatMessage, MessageActionButton, AnchoredPopover } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, readableOn, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, readableOn, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -174,6 +174,126 @@ function Settings({ rules, onChange }) {
       h('strong', null, t('setup.title')),
       h('div', null, t('setup.body', { skill: FEATURE_SKILL })),
     ),
+  )
+}
+
+/**
+ * Saved views: apply, save the current filters, update, rename, reorder, delete.
+ * `call` talks to /views; `current` is the filter of the widget right now.
+ */
+function Views({ views, current, onApply, call, onChange }) {
+  const [name, setName] = React.useState('')
+  const [renaming, setRenaming] = React.useState(null) // { id, value }
+  const [error, setError] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const json = { 'content-type': 'application/json' }
+
+  const run = async (fn) => {
+    setBusy(true)
+    setError('')
+    try {
+      await fn()
+      return true
+    } catch (err) {
+      setError(String(err?.message) === '409' ? t('views.error.exists') : t('errors.unavailable'))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  const save = (e) => {
+    e.preventDefault()
+    const v = validViewName(name, views)
+    if (v.error) return setError(t(`views.error.${v.error}`))
+    run(async () => {
+      const body = await call('views', { method: 'POST', headers: json, body: JSON.stringify({ name: v.name, filter: current }) })
+      setName('')
+      onChange(body?.view ? [...views, body.view] : views)
+    })
+  }
+  const update = (view) =>
+    run(async () => {
+      const body = await call(`views/${view.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ filter: current }) })
+      if (body?.view) onChange(views.map((x) => (x.id === view.id ? body.view : x)))
+    })
+  const rename = (e) => {
+    e.preventDefault()
+    const v = validViewName(renaming.value, views, renaming.id)
+    if (v.error) return setError(t(`views.error.${v.error}`))
+    run(async () => {
+      const body = await call(`views/${renaming.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ name: v.name }) })
+      if (body?.view) onChange(views.map((x) => (x.id === renaming.id ? body.view : x)))
+      setRenaming(null)
+    })
+  }
+  const move = (view, step) => {
+    const ids = moveId(views.map((x) => x.id), view.id, step)
+    run(async () => {
+      const body = await call('views/order', { method: 'PUT', headers: json, body: JSON.stringify({ ids }) })
+      if (Array.isArray(body?.views)) onChange(body.views)
+    })
+  }
+  const remove = (view) => {
+    if (typeof window !== 'undefined' && window.confirm && !window.confirm(t('views.deleteConfirm', { name: view.name }))) return
+    run(async () => {
+      await call(`views/${view.id}`, { method: 'DELETE' })
+      onChange(views.filter((x) => x.id !== view.id))
+    })
+  }
+
+  return h(
+    'section',
+    { 'aria-label': t('views.title'), style: { ...S.item, gap: 6 } },
+    h('strong', null, t('views.title')),
+    views.length
+      ? h(
+          'ul',
+          { style: S.list },
+          views.map((view, i) => {
+            const active = sameFilter(view.filter, current)
+            if (renaming?.id === view.id) {
+              return h(
+                'li',
+                { key: view.id },
+                h(
+                  'form',
+                  { style: S.row, onSubmit: rename },
+                  h('input', { style: S.input, autoFocus: true, value: renaming.value, maxLength: 120, 'aria-label': t('views.name'), onChange: (e) => setRenaming({ id: view.id, value: e.target.value }) }),
+                  h('button', { type: 'submit', style: S.button, disabled: busy }, t('views.renameConfirm')),
+                  h('button', { type: 'button', style: S.button, onClick: () => (setRenaming(null), setError('')) }, t('views.cancel')),
+                ),
+              )
+            }
+            return h(
+              'li',
+              { key: view.id, style: { ...S.row, flexWrap: 'wrap' } },
+              h(
+                'button',
+                {
+                  type: 'button',
+                  style: { ...S.button, fontWeight: active ? 600 : 400, borderColor: active ? 'hsl(var(--foreground))' : undefined, overflowWrap: 'anywhere' },
+                  'aria-pressed': active,
+                  'aria-label': active ? t('views.active', { name: view.name }) : t('views.apply', { name: view.name }),
+                  onClick: () => onApply(view),
+                },
+                view.name,
+              ),
+              h('button', { type: 'button', style: S.button, disabled: busy, title: t('views.update', { name: view.name }), 'aria-label': t('views.update', { name: view.name }), onClick: () => update(view) }, '↻'),
+              h('button', { type: 'button', style: S.button, disabled: busy, title: t('views.rename', { name: view.name }), 'aria-label': t('views.rename', { name: view.name }), onClick: () => setRenaming({ id: view.id, value: view.name }) }, '✎'),
+              h('button', { type: 'button', style: S.button, disabled: busy || i === 0, title: t('views.up', { name: view.name }), 'aria-label': t('views.up', { name: view.name }), onClick: () => move(view, -1) }, '↑'),
+              h('button', { type: 'button', style: S.button, disabled: busy || i === views.length - 1, title: t('views.down', { name: view.name }), 'aria-label': t('views.down', { name: view.name }), onClick: () => move(view, 1) }, '↓'),
+              h('button', { type: 'button', style: S.button, disabled: busy, title: t('views.delete', { name: view.name }), 'aria-label': t('views.delete', { name: view.name }), onClick: () => remove(view) }, '✕'),
+            )
+          }),
+        )
+      : h('span', { style: S.small }, t('views.none')),
+    h(
+      'form',
+      { style: S.row, onSubmit: save },
+      h('input', { style: S.input, value: name, maxLength: 120, placeholder: t('views.namePlaceholder'), 'aria-label': t('views.save'), onChange: (e) => setName(e.target.value) }),
+      h('button', { type: 'submit', style: S.button, disabled: busy }, t('views.saveButton')),
+    ),
+    error ? h('div', { role: 'alert', style: S.small }, error) : null,
   )
 }
 
@@ -386,6 +506,7 @@ export function apply(ctx) {
     const [archives, setArchives] = React.useState(false)
     const [tags, setTags] = React.useState([])
     const [rules, setRules] = React.useState([])
+    const [views, setViews] = React.useState([])
     const [items, setItems] = React.useState([])
     const [truncated, setTruncated] = React.useState(false)
     const [status, setStatus] = React.useState('loading')
@@ -402,11 +523,12 @@ export function apply(ctx) {
     // Tags and rules: on mount and on refresh.
     React.useEffect(() => {
       let live = true
-      Promise.all([call('tags'), call('rules')])
-        .then(([a, b]) => {
+      Promise.all([call('tags'), call('rules'), call('views')])
+        .then(([a, b, c]) => {
           if (!live) return
           const list = Array.isArray(a?.tags) ? a.tags : []
           setTags(list)
+          setViews(Array.isArray(c?.views) ? c.views : [])
           setRules(Array.isArray(b?.rules) ? b.rules : [])
           setSelected((cur) => pruneIds(cur, list))
         })
@@ -436,6 +558,16 @@ export function apply(ctx) {
         .then((body) => body?.rule && setRules((cur) => cur.map((r) => (r.kind === kind ? body.rule : r))))
         .catch(() => setStatus('error'))
 
+    const applyView = (view) => {
+      const s = stateOfView(view.filter)
+      setSelected(pruneIds(s.selected, tags)) // a tag deleted since the view was saved is dropped
+      setMatch(s.match)
+      setText(s.text)
+      setQ(s.text)
+      setArchives(s.archives)
+      setTab('missions')
+    }
+    const currentFilter = viewFilterOf({ tags: selected, match, q: text, archives })
     const open = (item) => ctx.navigate(targetPath(tab, item))
     const shown = sortTags(tags, tab).filter((x) => ((tab === 'tasks' ? x.task_count : x.mission_count) ?? 0) > 0 || selected.includes(x.id))
     const filtering = selected.length > 0 || q !== '' || text !== ''
@@ -455,6 +587,7 @@ export function apply(ctx) {
         'div',
         { style: S.root },
         settings ? h(Settings, { rules, onChange: patchRule }) : null,
+        h(Views, { views, current: currentFilter, onApply: applyView, call, onChange: setViews }),
         h(Tabs, { tab, onChange: setTab }),
         h('input', {
           type: 'search',

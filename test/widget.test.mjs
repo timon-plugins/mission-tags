@@ -90,6 +90,26 @@ test('sortTags: most used first for the tab, then by name', () => {
   assert.deepEqual(sortTags(tags, 'tasks').map((x) => x.name), ['b', 'a', 'c'])
 })
 
+test('views: filter <-> widget state round trip, comparison, move, name check', async () => {
+  const { viewFilterOf, stateOfView, sameFilter, moveId, validViewName } = await import('../src/logic.js')
+  const f = viewFilterOf({ tags: ['a', 'b'], match: 'any', q: ' api ', archives: true })
+  assert.deepEqual(f, { tags: ['a', 'b'], match: 'any', q: 'api', archived: 'show' })
+  assert.deepEqual(stateOfView(f), { selected: ['a', 'b'], match: 'any', text: 'api', archives: true })
+  assert.equal(stateOfView({ archived: 'only' }).archives, true)
+  assert.deepEqual(stateOfView(undefined), { selected: [], match: 'all', text: '', archives: false })
+  assert.ok(sameFilter(f, { tags: ['b', 'a'], match: 'any', q: 'api', archived: 'show' }))
+  assert.ok(!sameFilter(f, { ...f, q: 'x' }))
+  assert.deepEqual(moveId(['a', 'b', 'c'], 'c', -1), ['a', 'c', 'b'])
+  assert.deepEqual(moveId(['a', 'b'], 'a', -1), ['a', 'b'])
+  assert.deepEqual(moveId(['a', 'b'], 'zz', 1), ['a', 'b'])
+  const views = [{ id: '1', name: 'Backend' }]
+  assert.deepEqual(validViewName('  New  one ', views), { name: 'New one' })
+  assert.equal(validViewName('', views).error, 'empty')
+  assert.equal(validViewName('x'.repeat(65), views).error, 'long')
+  assert.equal(validViewName('backend', views).error, 'exists')
+  assert.equal(validViewName('backend', views, '1').name, 'backend')
+})
+
 test('validNewTag: trims, refuses empty, long and duplicate names (any case)', async () => {
   const { validNewTag } = await import('../src/logic.js')
   const tags = [{ name: 'Urgent' }]

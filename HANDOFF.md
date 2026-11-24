@@ -379,6 +379,21 @@ la raison « à relancer sur Opus », sans bricoler.
 - **Restes pour la phase 5** : les vues s'ajoutent au widget (`GET/POST/PATCH/DELETE /views` existent).
   Le widget ne rafraîchit pas tout seul après un changement fait depuis le chat (bouton « Actualiser »).
 
+- **Phase 5 (faite, 2026-11-24, branche `timon/task/169f0f62-…`, commit de code + commit de doc)** :
+  - Garde-fou : phase 4 (`d96a580`, `943bd8d`) bien dans `main` au départ.
+  - Route `PUT /views/order` (`{ ids }`, transaction, ids inconnus ignorés, non listées à la suite, par compte) ;
+    `store.reorderViews`. Le reste du CRUD des vues existait (phase 1).
+  - Panneau **Vues** en haut du widget (`Views` dans `src/client.js`) : appliquer (filtres, mode, texte, archives ;
+    onglet Missions), enregistrer les filtres actuels sous un nom, mettre à jour (↻), renommer (✎), monter/descendre
+    (↑ ↓), supprimer (✕, `window.confirm`). La vue dont le filtre égale le filtre courant est marquée (`aria-pressed`).
+    Logique pure dans `src/logic.js` (`viewFilterOf`, `stateOfView`, `sameFilter`, `moveId`, `validViewName`),
+    `locales/{en,fr}.json` (`views.*`), README. `lib/client.js` rebâti.
+  - Tests : **84/84 verts** (82 avant). Nouveaux : ordre des vues (+ isolation A/B, 401), logique pure des vues.
+    `timon plugin check` non relancé (pas de changement de manifeste ni de dépendance).
+  - **Non vérifié** (pas d'instance, D1 ; pas de React ici) : le rendu du panneau → recette R21-R24.
+- **Restes pour la phase 6** : `fr.json` à re-vérifier, README (permissions, skill), pré-ship check, recette finale,
+  `timon notify report`. Le widget ne se rafraîchit toujours pas seul après un changement fait depuis le chat.
+
 ## Journal des décisions
 
 Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives écartées, justification.
@@ -476,6 +491,13 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
   cases natives, création = nom + sélecteur de couleur (`#6366f1` par défaut), nom refusé côté client si vide, long
   ou doublon (toute casse), 409 serveur affiché. Le `PUT` envoie toujours le jeu complet (D8). Écarté : composants
   `@timon/ui` autres que `MessageActionButton` et `AnchoredPopover` (même raisonnement que D11).
+
+- **D13 — 2026-11-24, phase 5 — vues.** Une vue stocke `{ tags, match, q, archived }` (déjà le format du serveur).
+  Appliquer une vue remplace tout le filtre du widget et ouvre l'onglet Missions (les vues ne portent pas d'onglet) ;
+  les tags supprimés depuis sont écartés à l'application. `archived: 'only'` (posable par l'API) s'affiche comme
+  « voir les archives ». Réordonner = flèches ↑ ↓ + une route `PUT /views/order` atomique (écarté : glisser-déposer,
+  invérifiable sans navigateur ; écarté : `PATCH position` un par un, états intermédiaires en doublon). Suppression
+  confirmée par `window.confirm`. Pas de vue « par défaut » appliquée au chargement (surprenant, réversible plus tard).
 
 ## Cahier de recette
 
@@ -590,6 +612,23 @@ Prérequis : R1 fait, une conversation avec au moins une réponse d'agent.
   est enfoncé, son libellé devient « Désarchiver » ; le recliquer la désarchive. La liste native de gauche ne change pas.
 - **R20. Clavier et petit écran.** Tab jusqu'à Tag, Entrée ouvre le panneau, Échap le ferme et rend le focus ;
   sur un écran étroit le panneau s'ouvre en feuille.
+
+### Phase 5 — ce que les tests automatiques prouvent déjà
+CRUD des vues et leur ordre, `PUT /views/order` (ids inconnus, doublons, non listées, isolation A/B), une vue
+appliquée à `GET /missions`, conversion filtre ↔ état du widget, comparaison de filtres, déplacement, validation du
+nom. **Le rendu du panneau n'est pas testé automatiquement.**
+
+### Phase 5 — à vérifier à la main (instance de dev de R1)
+Prérequis : R1 fait, quelques missions taguées (R5, R16).
+- **R21. Enregistrer.** Dans le widget, cliquer un tag, taper « Backend » dans le champ du panneau Vues, Enregistrer →
+  la vue apparaît, marquée (filtre identique). Un nom déjà pris (autre casse) → message, rien créé.
+- **R22. Rappeler.** « Effacer les filtres », puis cliquer la vue → le tag est re-sélectionné, la liste se filtre ;
+  recharger la page, la vue est toujours là. Essayer avec recherche texte, « Un des tags » et « Voir les archives ».
+- **R23. Modifier.** ↻ avec d'autres filtres → la vue les prend ; ✎ renomme (Entrée valide, Annuler ferme) ;
+  ↑ ↓ changent l'ordre (conservé après rechargement, premier ↑ et dernier ↓ grisés) ; ✕ demande confirmation puis
+  supprime sans toucher aux tags ni aux missions. Supprimer un tag utilisé par une vue, puis l'appliquer : pas d'erreur.
+- **R24. Clavier et 240 px.** Tab parcourt les boutons de la vue, Entrée active ; en colonne étroite les boutons
+  passent à la ligne sans déborder ; thèmes clair et sombre lisibles ; interface en français.
 
 ## Brief d'une tâche de phase
 
