@@ -145,6 +145,10 @@ L'utilisateur veut un projet **100 % autonome** : on ne le contacte qu'à la fin
 - **Aucune question à l'utilisateur.** Un doute se tranche seul : retenir l'option la plus prudente et la
   plus réversible, puis la consigner dans le « Journal des décisions » (fin de ce fichier) avec sa
   justification. L'utilisateur valide ou corrige tout ça à la recette.
+- **Pipeline `full`** (code → relecture → merge), choisi par l'utilisateur. **Garde-fou en début de
+  phase N ≥ 2** : vérifier que le travail de la phase N-1 est mergé dans `main` (son commit est dans
+  `git log main` et « Progression » la marque faite). Sinon, ne rien coder : `kanban_mark_as_failed`
+  avec la raison « phase N-1 pas encore mergée dans main » et `timon notify alert`.
 - **En fin de phase**, la mission : met à jour « Progression » (fait, hashes de commit, décisions, points
   restants) ; ajoute ses étapes au « Cahier de recette » ; commit ; clôt sa tâche avec `kanban_mark_as_done`.
 - **Blocage réel** (licence absente, action hors des droits de l'agent, vérification 6.1 qui invalide
