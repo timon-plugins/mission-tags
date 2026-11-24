@@ -125,3 +125,62 @@ test('validNewTag: trims, refuses empty, long and duplicate names (any case)', a
   assert.equal(validNewTag('x'.repeat(49), tags).error, 'long')
   assert.equal(validNewTag('urgent', tags).error, 'exists')
 })
+
+// UI rework (2026-11-24): palette of preset colours, tag pills on two lines with "+N".
+test('PALETTE: 8 distinct #rrggbb colours, the rule defaults and the new-tag default among them, each named in en and fr', async () => {
+  const { PALETTE, DEFAULT_NEW_COLOR } = await import('../src/logic.js')
+  assert.equal(PALETTE.length, 8)
+  assert.equal(new Set(PALETTE.map((p) => p.hex)).size, 8)
+  for (const p of PALETTE) assert.match(p.hex, /^#[0-9a-f]{6}$/)
+  for (const hex of ['#3b82f6', '#22c55e', '#ec4899', DEFAULT_NEW_COLOR]) assert.ok(PALETTE.some((p) => p.hex === hex), hex)
+  const en = new Set(flatten(json('locales/en.json')))
+  const fr = new Set(flatten(json('locales/fr.json')))
+  for (const p of PALETTE) assert.ok(en.has(`palette.${p.name}`) && fr.has(`palette.${p.name}`), p.name)
+})
+
+test('normalizeHex accepts what a person types, refuses the rest', async () => {
+  const { normalizeHex } = await import('../src/logic.js')
+  assert.equal(normalizeHex('#ABCDEF'), '#abcdef')
+  assert.equal(normalizeHex(' abcdef '), '#abcdef')
+  assert.equal(normalizeHex('#f0a'), '#ff00aa')
+  assert.equal(normalizeHex('#ff00a'), null)
+  assert.equal(normalizeHex('red'), null)
+  assert.equal(normalizeHex(undefined), null)
+})
+
+test('tint: rgba of the tag colour, a theme token for an unreadable colour', async () => {
+  const { tint } = await import('../src/logic.js')
+  assert.equal(tint('#3b82f6', 0.15), 'rgba(59, 130, 246, 0.15)')
+  assert.equal(tint('#fff', 1), 'rgba(255, 255, 255, 1)')
+  assert.equal(tint('nope', 0.2), 'hsl(var(--muted))')
+})
+
+test('splitOverflow: first N shown, the rest counted', async () => {
+  const { splitOverflow } = await import('../src/logic.js')
+  assert.deepEqual(splitOverflow([1, 2, 3], 3), { shown: [1, 2, 3], rest: 0 })
+  assert.deepEqual(splitOverflow([1, 2, 3, 4, 5], 3), { shown: [1, 2, 3], rest: 2 })
+  assert.deepEqual(splitOverflow([1, 2], 0), { shown: [], rest: 2 })
+  assert.deepEqual(splitOverflow([], 3), { shown: [], rest: 0 })
+})
+
+test('pillWidth grows with the name and is capped', async () => {
+  const { pillWidth } = await import('../src/logic.js')
+  assert.ok(pillWidth('ab') < pillWidth('abcdef'))
+  assert.equal(pillWidth('x'.repeat(200)), 140)
+  assert.equal(pillWidth(''), 22)
+})
+
+test('fitPills: everything on two lines when it fits, else room for "+N" on the last one', async () => {
+  const { fitPills } = await import('../src/logic.js')
+  // 224 px, gap 4: three 70 px pills per line (70+4+70+4+70 = 218).
+  assert.equal(fitPills([70, 70, 70, 70, 70, 70], 224), 6)
+  // A seventh pill does not fit: the second line keeps two pills and the "+N" chip (70+4+70+4+30 = 178).
+  assert.equal(fitPills([70, 70, 70, 70, 70, 70, 70], 224), 5)
+  assert.equal(fitPills([70, 70], 224, { lines: 1 }), 2)
+  assert.equal(fitPills([100, 100, 100], 224, { lines: 1 }), 1)
+  // A pill wider than the bar takes a line of its own, never more.
+  assert.equal(fitPills([400, 400, 400], 224), 1)
+  // Unknown width (first render, no ResizeObserver): show them all.
+  assert.equal(fitPills([70, 70, 70], 0), 3)
+  assert.equal(fitPills([], 224), 0)
+})

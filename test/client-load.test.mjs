@@ -10,15 +10,28 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
+// Kit components are plain strings here, so the test renderer below walks through them
+// (popover and menu contents included) instead of stopping at a stub that returns null.
+const KIT = [
+  'Tile', 'Button', 'Input', 'Switch', 'Separator', 'AnchoredPopover', 'MessageActionButton',
+  'DropdownMenu', 'DropdownMenuTrigger', 'DropdownMenuContent', 'DropdownMenuItem', 'DropdownMenuSeparator',
+  'TooltipProvider', 'Tooltip', 'TooltipTrigger', 'TooltipContent',
+]
+
 const STUBS = {
   react: `
-const createElement = (type, props, ...children) => ({ type, props, children })
-export default { createElement, Fragment: 'fragment', useState: (v) => [typeof v === 'function' ? v() : v, () => {}], useEffect() {}, useRef: (v) => ({ current: v }) }`,
+const createElement = (type, props, ...children) => ({ type, props: props ?? {}, children })
+const useState = (v) => {
+  const init = typeof v === 'function' ? v() : v
+  return [globalThis.__missionTagsSeed ? globalThis.__missionTagsSeed(init) : init, () => {}]
+}
+export default { createElement, Fragment: 'fragment', useState, useEffect() {}, useRef: (v) => ({ current: v }) }`,
   '@timon/ui': `
-export const Tile = () => null, MessageActionButton = () => null, AnchoredPopover = () => null
+${KIT.map((name) => `export const ${name} = '${name}'`).join('\n')}
 export const createTranslator = () => (key) => key
-export const formatRelativeTime = () => ''
-export const useChatMessage = () => null`,
+export const formatRelativeTime = () => '3 min'
+export const confirmAction = async () => true
+export const useChatMessage = () => ({ role: 'agent', missionId: 'm1' })`,
   '@timon/api': 'export default {}',
   '@timon/navigate': 'export const navigate = () => {}',
 }
@@ -75,5 +88,61 @@ for (const rel of ['lib/client.js', 'src/client.js']) {
     for (const c of calls) assert.equal(typeof c.component, 'function')
     assert.equal(typeof dispose, 'function')
     dispose()
+  })
+}
+
+// Regression (2026-11-24, UI rework): the load test above only proved apply() ran. This one
+// renders every registered component down to host elements, so a name used in a render
+// function but never imported or defined (the 943bd8d kind of bug) fails here too.
+const SAMPLE = Array.from({ length: 6 }, (_, i) => ({
+  id: `x${i}`,
+  name: `tag number ${i}`,
+  color: ['#3b82f6', '#22c55e', 'nope'][i % 3],
+  mission_count: i + 1,
+  task_count: 1,
+  title: `[ACME] item ${i}`,
+  agent: 'acme.coder',
+  status: 'running',
+  archived: i === 0,
+  started_at: '2026-11-24T10:00:00Z',
+  kind: ['project', 'agent', 'feature'][i % 3],
+  enabled: true,
+  filter: { tags: [], match: 'all', q: '', archived: 'hide' },
+  tags: Array.from({ length: i }, (_, j) => ({ id: `t${j}`, name: `t${j}`, color: '#ec4899' })),
+}))
+
+function render(node, seen = { hosts: new Set(), count: 0 }) {
+  if (Array.isArray(node)) {
+    for (const n of node) render(n, seen)
+    return seen
+  }
+  if (!node || typeof node !== 'object' || !('type' in node)) return seen
+  seen.count++
+  if (typeof node.type === 'function') {
+    return render(node.type({ ...node.props, children: node.children }), seen)
+  }
+  seen.hosts.add(node.type)
+  for (const value of Object.values(node.props)) render(value, seen)
+  return render(node.children, seen)
+}
+
+for (const rel of ['lib/client.js', 'src/client.js']) {
+  test(`${rel} renders the widget, its popovers and both chat buttons`, async () => {
+    // Every empty list starts full and the widget starts 'ready', so each branch is drawn.
+    globalThis.__missionTagsSeed = (init) => (Array.isArray(init) && init.length === 0 ? SAMPLE : init === 'loading' ? 'ready' : init)
+    try {
+      const { calls, dispose } = runApply(await load(rel))
+      for (const { component } of calls) {
+        const seen = render({ type: component, props: { className: 'c', handle: { type: 'span', props: {}, children: [] } }, children: [] })
+        assert.ok(seen.count > 1, 'renders something')
+      }
+      const widget = render({ type: calls[0].component, props: {}, children: [] })
+      for (const host of ['Tile', 'TooltipProvider', 'Input', 'AnchoredPopover', 'DropdownMenuItem', 'Switch', 'li']) {
+        assert.ok(widget.hosts.has(host), `widget renders ${host}`)
+      }
+      dispose()
+    } finally {
+      delete globalThis.__missionTagsSeed
+    }
   })
 }

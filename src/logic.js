@@ -109,3 +109,70 @@ export function moveId(ids, id, step) {
   out.splice(to, 0, id)
   return out
 }
+
+/** The eight colours offered for tags and rules. The three rule defaults are among them. */
+export const PALETTE = [
+  { name: 'blue', hex: '#3b82f6' },
+  { name: 'green', hex: '#22c55e' },
+  { name: 'pink', hex: '#ec4899' },
+  { name: 'indigo', hex: '#6366f1' },
+  { name: 'amber', hex: '#f59e0b' },
+  { name: 'red', hex: '#ef4444' },
+  { name: 'teal', hex: '#14b8a6' },
+  { name: 'slate', hex: '#64748b' },
+]
+
+/** `#rrggbb` (lower case) from what a person types (`#abc`, `ABCDEF`, ` #AbCdEf `), or null. */
+export function normalizeHex(raw) {
+  const s = String(raw ?? '').trim().replace(/^#/, '').toLowerCase()
+  if (/^[0-9a-f]{3}$/.test(s)) return `#${[...s].map((c) => c + c).join('')}`
+  if (/^[0-9a-f]{6}$/.test(s)) return `#${s}`
+  return null
+}
+
+/** Light tint of a tag colour, drawn behind its name: `rgba()` at `alpha`. */
+export function tint(hex, alpha) {
+  const n = normalizeHex(hex)
+  if (!n) return 'hsl(var(--muted))'
+  const v = parseInt(n.slice(1), 16)
+  return `rgba(${(v >> 16) & 255}, ${(v >> 8) & 255}, ${v & 255}, ${alpha})`
+}
+
+/** The first `max` items, and how many are left over for a "+N" chip. */
+export function splitOverflow(list, max) {
+  const n = Math.max(0, Math.floor(max))
+  if (list.length <= n) return { shown: list, rest: 0 }
+  return { shown: list.slice(0, n), rest: list.length - n }
+}
+
+/** Estimated width in px of a filter pill: 11 px text plus dot and padding, capped like the pill. */
+export function pillWidth(name, { charWidth = 6.5, chrome = 22, max = 140 } = {}) {
+  return Math.min(max, Math.ceil([...String(name ?? '')].length * charWidth + chrome))
+}
+
+/**
+ * How many pills, in order, fit on `lines` rows of `width` px. When they do not all fit,
+ * room is kept on the last row for a "+N" chip `moreWidth` px wide. An unknown width shows all.
+ */
+export function fitPills(widths, width, { lines = 2, gap = 4, moreWidth = 30 } = {}) {
+  if (!(width > 0)) return widths.length
+  const fits = (count, reserve) => {
+    let line = 1
+    let x = 0
+    const put = (w) => {
+      const need = x === 0 ? w : x + gap + w
+      if (need <= width) x = need
+      else {
+        line++
+        x = w
+      }
+      return line <= lines
+    }
+    for (let i = 0; i < count; i++) if (!put(Math.min(widths[i], width))) return false
+    return reserve ? put(reserve) : true
+  }
+  if (fits(widths.length, 0)) return widths.length
+  let k = widths.length - 1
+  while (k > 0 && !fits(k, moreWidth)) k--
+  return k
+}

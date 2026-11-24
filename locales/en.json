@@ -12,15 +12,21 @@
     "tasks": "Tasks"
   },
   "filter": {
-    "search": "Search",
-    "searchPlaceholder": "Title, agent or tag",
+    "search": "Search titles, agents and tags",
+    "searchPlaceholder": "Search",
+    "clearSearch": "Clear search",
     "tags": "Filter by tag",
-    "matchAll": "All tags",
-    "matchAny": "Any tag",
-    "matchLabel": "Combine selected tags",
-    "clear": "Clear filters",
-    "archives": "Show archives",
-    "noTags": "No tags yet. They appear here once a mission or task is tagged."
+    "noTags": "No tags yet.",
+    "more": "+{count}",
+    "moreLabel": "{count, plural, one {# more tag} other {# more tags}}",
+    "allTags": "All tags",
+    "matchPrefix": "Tags:",
+    "matchAll": "all",
+    "matchAny": "any",
+    "matchAllLabel": "Items with all the selected tags. Switch to any of them",
+    "matchAnyLabel": "Items with any of the selected tags. Switch to all of them",
+    "showArchives": "Show archives",
+    "hideArchives": "Hide archives"
   },
   "list": {
     "count": "{count, plural, =0 {Nothing to show} one {# item} other {# items}}",
@@ -28,12 +34,9 @@
     "emptyAll": "Nothing here yet.",
     "untitled": "Untitled",
     "archived": "Archived",
-    "open": "Open {title}",
     "truncated": "Only the most recent items are listed. Pick a tag to reach older ones.",
-    "noAgent": "No agent"
-  },
-  "tag": {
-    "selected": "{name}, selected"
+    "noAgent": "No agent",
+    "moreTags": "Also tagged: {names}"
   },
   "rules": {
     "title": "Automatic tags",
@@ -51,6 +54,17 @@
       "feature": "Three words, set by the agent"
     }
   },
+  "palette": {
+    "blue": "Blue",
+    "green": "Green",
+    "pink": "Pink",
+    "indigo": "Indigo",
+    "amber": "Amber",
+    "red": "Red",
+    "teal": "Teal",
+    "slate": "Slate",
+    "hex": "Custom colour (hex, Enter to apply)"
+  },
   "setup": {
     "title": "Let agents set the feature tag",
     "body": "Open the agent in Agents, attach the skill {skill}, then save. Timon never attaches it for you. The agent then tags each new mission with a three-word summary."
@@ -64,10 +78,9 @@
     "tagTitle": "Tags of this conversation",
     "archive": "Archive",
     "unarchive": "Unarchive",
-    "noTags": "No tags yet. Create the first one below.",
-    "newName": "New tag",
+    "noTags": "No tags yet. Type a name below.",
+    "newName": "New tag…",
     "newColor": "Colour of the new tag",
-    "create": "Add",
     "error": {
       "empty": "Type a name for the tag.",
       "long": "The name is too long (48 characters at most).",
@@ -76,21 +89,24 @@
   },
   "views": {
     "title": "Views",
-    "none": "No saved view yet. Set filters, then save them under a name.",
+    "all": "All",
+    "allLabel": "All items, no filter",
     "apply": "Apply view {name}",
     "active": "{name}, applied",
-    "save": "Save current filters",
+    "add": "Save the current filters as a view",
     "name": "View name",
     "namePlaceholder": "View name",
-    "saveButton": "Save",
-    "update": "Update {name} with the current filters",
-    "rename": "Rename {name}",
-    "renameConfirm": "Rename",
-    "cancel": "Cancel",
-    "up": "Move {name} up",
-    "down": "Move {name} down",
-    "delete": "Delete {name}",
-    "deleteConfirm": "Delete the view {name}? Tags and missions are not affected.",
+    "saveHint": "Enter saves the current filters.",
+    "renameTitle": "Rename the view",
+    "renameHint": "Enter renames the view.",
+    "menu": "Manage view {name}",
+    "update": "Update with current filters",
+    "rename": "Rename…",
+    "up": "Move left",
+    "down": "Move right",
+    "delete": "Delete",
+    "deleteTitle": "Delete the view {name}?",
+    "deleteConfirm": "Tags and missions are not affected.",
     "error": {
       "empty": "Type a name for the view.",
       "long": "The name is too long (64 characters at most).",

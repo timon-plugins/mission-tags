@@ -2,33 +2,39 @@
 
 Coloured tags, archiving, filters and saved views for your Timon missions and Kanban tasks.
 
-> Status: early version. The host routes, the storage, the automatic tags and the cockpit widget are in
-> place, and so are the **Tag** and **Archive** buttons under the agent's chat messages and the saved
-> views of the widget (apply, save, update, rename, reorder, delete).
+> Status: early version. Host routes, storage, automatic tags, the cockpit widget with saved
+> views, and the **Tag** and **Archive** buttons under the agent's chat messages are in place.
 
 ## Buttons under chat messages
 
-Under each message of an agent (not yours), two buttons join Timon's own **Copy** / **Reply**:
+Under each message of the agent (not yours), two icon buttons join Timon's own **Copy** / **Reply**:
 
-- **Tag** opens a panel listing your tags with a checkbox each, and a field with a colour picker to create
-  a new one. Ticking or unticking saves at once.
-- **Archive** / **Unarchive** (pressed when the mission is archived). Archiving only hides the mission in
-  the widget; Timon's own list on the left stays as it is.
+- **Tag** opens a narrow panel: one line per tag (colour dot, name, check mark), the whole line
+  toggles it and saves at once. Below, one **New tag…** field with a colour dot: click the dot to
+  pick one of eight colours, type a name, press Enter — the tag is created and put on the mission.
+- **Archive** / **Unarchive** (pressed when the mission is archived). Archiving only hides the mission
+  in the widget; Timon's own list on the left stays as it is.
 
-Removing a tag that was put automatically (project, agent, feature, inherited from a task) is final: no rule,
+Removing a tag put automatically (project, agent, feature, inherited from a task) is final: no rule,
 agent or later event puts it back on that mission or task. Ticking it again lifts that.
 
 ## The widget
 
-Add **Mission tags** to the cockpit (or a chat column, 240 px and up). It lists your missions and, in a
-second tab, your Kanban tasks, newest first.
+Add **Mission tags** to the cockpit (or a chat column, 240 px and up). It lists missions and, in a
+second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon's own controls:
 
-- Click a coloured tag to filter; several tags combine with **All tags** or **Any tag**. A search box
-  matches the title, the agent and the tag names. Archived missions are hidden until you switch on
-  **Show archives**.
-- Click a row to open the mission (a task opens the mission it launched, or the Kanban board).
-- **Settings** edits the colour and on/off switch of the three automatic tags and explains how to
-  attach the `mission-tags-feature` skill to an agent.
+- **Header**: refresh and settings (gear) icons, with tooltips.
+- **Views**: compact chips, **All** (no filter) then your saved views; the small **+** saves the
+  current filters under a name (Enter). Each view's **…** menu (shown on hover or focus) updates it with
+  the current filters, renames it, moves it left or right, or deletes it (with a confirmation).
+- **Missions / Tasks** tabs, a compact search field (title, agent and tag names; Escape clears it) and
+  an archive icon that shows or hides archived missions.
+- **Tag filter**: small pills (colour dot and name) on at most two lines; the rest sit behind a **+N**
+  chip that lists every tag. With two tags or more chosen, a small **all / any** toggle appears.
+- **Rows**: title on one line, then agent · age · status in grey and up to three tags (+N).
+  Click a row to open the mission (a task opens the mission it launched, or the Kanban board).
+- **Settings** (gear) opens a panel: the on/off switch and colour (eight presets, or a hex value) of
+  the three automatic tags, and how to attach the `mission-tags-feature` skill to an agent.
 
 Timon's own mission list on the left cannot be filtered by a plugin: archiving only hides a mission here.
 
@@ -123,7 +129,7 @@ An unsigned package only loads where `developer.unsignedPlugins` is on in the op
 `timon.config.json`; a signed one (from the distributor) loads anywhere. The install sheet lists the
 two sensitive permissions (`skills:write`, `http:public`) for the operator to accept.
 
-First run: add **Mission tags** to the cockpit. The widget works at once; its **Settings** panel shows
+First run: add **Mission tags** to the cockpit. The widget works at once; its **Settings** panel (gear icon) shows
 the colour and switch of the three automatic tags and how to attach the `mission-tags-feature` skill to
 the agents that should tag their own work. `timon plugin disable mission-tags` and
 `timon plugin enable mission-tags` remove and bring back the widget and the chat buttons without a

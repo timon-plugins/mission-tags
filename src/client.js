@@ -1,10 +1,36 @@
 // Browser half of the mission-tags plugin (source). `node scripts/build.mjs` inlines
 // the helpers and the locale files into lib/client.js, the only file Timon serves.
 // React and @timon/* come from the platform: never bundle them.
+//
+// Look: kit components (Button, Input, Switch, DropdownMenu*, Tooltip*, AnchoredPopover),
+// theme tokens in inline styles, icons drawn here. No Tailwind class is written by this file:
+// the host stylesheet is compiled without it. Hover and focus states that inline styles
+// cannot express live in one small stylesheet with `mtg-` classes (see STYLES).
 
 import React from 'react'
-import { Tile, createTranslator, formatRelativeTime, useChatMessage, MessageActionButton, AnchoredPopover } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, readableOn, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName } from './logic.js'
+import {
+  Tile,
+  Button,
+  Input,
+  Switch,
+  Separator,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  TooltipProvider,
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+  AnchoredPopover,
+  MessageActionButton,
+  useChatMessage,
+  confirmAction,
+  createTranslator,
+  formatRelativeTime,
+} from '@timon/ui'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, tint, splitOverflow, pillWidth, fitPills } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -15,73 +41,242 @@ const ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>'
 
 const MUTED = 'hsl(var(--muted-foreground))'
-const BORDER = '1px solid hsl(var(--border))'
+const FG = 'hsl(var(--foreground))'
+const HAIRLINE = '1px solid hsl(var(--border))'
 const FEATURE_SKILL = 'mission-tags-feature'
+const ROW_TAGS = 3
+const NO_FILTER = viewFilterOf({})
 
-const S = {
-  root: { display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, padding: 8 },
-  row: { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', minWidth: 0 },
-  input: {
-    flex: '1 1 120px',
-    minWidth: 0,
-    padding: '4px 8px',
-    borderRadius: 6,
-    border: BORDER,
-    background: 'transparent',
-    color: 'inherit',
-    font: 'inherit',
-  },
-  small: { fontSize: 12, color: MUTED },
-  list: { listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 4 },
-  item: { display: 'flex', flexDirection: 'column', gap: 4, padding: '6px 8px', borderRadius: 6, border: BORDER, minWidth: 0 },
-  open: {
-    all: 'unset',
-    cursor: 'pointer',
-    fontWeight: 500,
-    minWidth: 0,
-    overflowWrap: 'anywhere',
-    borderRadius: 4,
-  },
-  button: {
-    padding: '2px 8px',
-    borderRadius: 6,
-    border: BORDER,
-    background: 'transparent',
-    color: 'inherit',
-    font: 'inherit',
-    fontSize: 12,
-    cursor: 'pointer',
-  },
+// ---------------------------------------------------------------- icons (14-16 px)
+
+function icon(size, ...parts) {
+  return h(
+    'svg',
+    { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, style: { flex: 'none' } },
+    ...parts,
+  )
+}
+const path = (d) => h('path', { key: d, d })
+const REFRESH_ICON = icon(14, path('M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8'), path('M21 3v5h-5'), path('M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16'), path('M8 16H3v5'))
+const GEAR_ICON = icon(
+  14,
+  path('M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z'),
+  h('circle', { key: 'c', cx: 12, cy: 12, r: 3 }),
+)
+const PLUS_ICON = icon(14, path('M5 12h14'), path('M12 5v14'))
+const SEARCH_ICON = icon(13, h('circle', { key: 'c', cx: 11, cy: 11, r: 8 }), path('m21 21-4.3-4.3'))
+const CLOSE_ICON = icon(12, path('M18 6 6 18'), path('m6 6 12 12'))
+const MORE_ICON = icon(14, h('circle', { key: 'a', cx: 5, cy: 12, r: 1 }), h('circle', { key: 'b', cx: 12, cy: 12, r: 1 }), h('circle', { key: 'c', cx: 19, cy: 12, r: 1 }))
+const CHECK_ICON = icon(14, path('M20 6 9 17l-5-5'))
+const TAG_ICON = icon(16, path('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z'), h('circle', { key: 'c', cx: 7.5, cy: 7.5, r: 1.5 }))
+const archiveIcon = (size) => icon(size, h('rect', { key: 'r', x: 2, y: 3, width: 20, height: 5, rx: 1 }), path('M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4'))
+
+// ---------------------------------------------------------------- stylesheet
+
+// Only what inline styles cannot say: hover, focus-within, touch screens. Injected once
+// in <head> (it must reach the popovers, which render in a portal) and removed on unload.
+const STYLES = `
+.mtg-hover:hover{background:hsl(var(--muted))}
+.mtg-chip .mtg-more{opacity:0}
+.mtg-chip:hover .mtg-more,.mtg-chip:focus-within .mtg-more,.mtg-more[data-state=open]{opacity:1}
+@media (hover:none){.mtg-chip .mtg-more{opacity:1}}
+.mtg-pill:hover{filter:brightness(0.97)}
+.mtg-plain:focus-visible,.mtg-hover:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:1px}
+`
+const STYLE_ID = 'mission-tags-styles'
+
+function injectStyles() {
+  if (typeof document === 'undefined' || document.getElementById(STYLE_ID)) return () => {}
+  const el = document.createElement('style')
+  el.id = STYLE_ID
+  el.textContent = STYLES
+  document.head.appendChild(el)
+  return () => el.remove()
 }
 
-function Pill({ tag, pressed, onClick }) {
+// ---------------------------------------------------------------- small pieces
+
+const S = {
+  root: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, padding: '2px 8px 8px' },
+  line: { display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 },
+  wrap: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, minWidth: 0 },
+  note: { fontSize: 11, lineHeight: '16px', color: MUTED },
+  plain: { all: 'unset', boxSizing: 'border-box', cursor: 'pointer' },
+  ellipsis: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  iconButton: { width: 24, height: 24, padding: 0, flex: 'none' },
+  field: { height: 26, fontSize: 12, padding: '0 8px' },
+  popover: { display: 'flex', flexDirection: 'column', gap: 6, padding: 8 },
+}
+
+/** Icon-only button; the tooltip shows the same text as its accessible name. */
+function IconButton({ label, onClick, pressed, buttonRef, expanded, children }) {
+  return h(
+    Tooltip,
+    null,
+    h(
+      TooltipTrigger,
+      { asChild: true },
+      h(
+        Button,
+        {
+          ref: buttonRef,
+          type: 'button',
+          variant: 'ghost',
+          size: 'icon',
+          'aria-label': label,
+          'aria-pressed': pressed === undefined ? undefined : !!pressed,
+          'aria-expanded': expanded,
+          onClick,
+          style: { ...S.iconButton, color: pressed || expanded ? FG : MUTED, background: pressed ? 'hsl(var(--muted))' : undefined },
+        },
+        children,
+      ),
+    ),
+    h(TooltipContent, { side: 'top', sideOffset: 4 }, label),
+  )
+}
+
+const dot = (color, size = 6) => h('span', { 'aria-hidden': true, style: { width: size, height: size, borderRadius: 999, background: color, flex: 'none' } })
+
+/** A tag: dot + name on a light tint. A button when `onClick` is given (filter bar). */
+function Pill({ tag, pressed, onClick, small }) {
   const style = {
-    padding: '1px 8px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 4,
+    height: small ? 16 : 18,
+    padding: '0 6px',
     borderRadius: 999,
-    fontSize: 12,
-    lineHeight: '18px',
-    maxWidth: '100%',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-    background: tag.color,
-    color: readableOn(tag.color),
-    border: '2px solid transparent',
+    fontSize: small ? 10.5 : 11,
+    lineHeight: small ? '16px' : '18px',
+    maxWidth: small ? 96 : 140,
+    minWidth: 0,
+    flex: 'none',
+    background: tint(tag.color, pressed ? 0.3 : 0.13),
+    boxShadow: pressed ? `inset 0 0 0 1px ${tag.color}` : 'none',
+    color: FG,
+    fontWeight: pressed ? 600 : 400,
   }
-  if (!onClick) return h('span', { style, title: tag.name }, tag.name)
+  const body = [dot(tag.color), h('span', { key: 'n', style: S.ellipsis }, tag.name)]
+  if (!onClick) return h('span', { style, title: tag.name }, ...body)
+  return h('button', { type: 'button', className: 'mtg-pill mtg-plain', style: { ...S.plain, ...style }, 'aria-pressed': !!pressed, title: tag.name, onClick }, ...body)
+}
+
+/** "+N" chip next to pills. A button when `onClick` is given. */
+function More({ count, label, onClick, pressed, buttonRef, small }) {
+  const style = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    height: small ? 16 : 18,
+    padding: '0 6px',
+    borderRadius: 999,
+    fontSize: small ? 10.5 : 11,
+    flex: 'none',
+    color: pressed ? FG : MUTED,
+    background: 'hsl(var(--muted))',
+    boxShadow: pressed ? `inset 0 0 0 1px ${FG}` : 'none',
+  }
+  const text = t('filter.more', { count })
+  if (!onClick) return h('span', { style, title: label }, text)
+  return h('button', { ref: buttonRef, type: 'button', className: 'mtg-plain', style: { ...S.plain, ...style }, 'aria-label': label, 'aria-haspopup': 'dialog', onClick }, text)
+}
+
+/** One line of a tag list in a popover: dot, name, check mark; the whole line toggles. */
+function TagOption({ tag, checked, disabled, onToggle }) {
   return h(
     'button',
     {
       type: 'button',
-      style: { ...style, cursor: 'pointer', font: 'inherit', fontSize: 12, borderColor: pressed ? 'hsl(var(--foreground))' : 'transparent' },
-      'aria-pressed': !!pressed,
-      'aria-label': pressed ? t('tag.selected', { name: tag.name }) : tag.name,
-      title: tag.name,
-      onClick,
+      className: 'mtg-hover',
+      style: { ...S.plain, ...S.line, gap: 8, width: '100%', height: 26, padding: '0 6px', borderRadius: 4, fontSize: 12, opacity: disabled ? 0.6 : 1 },
+      'aria-pressed': !!checked,
+      disabled,
+      onClick: onToggle,
     },
-    tag.name,
+    dot(tag.color, 8),
+    h('span', { style: { ...S.ellipsis, flex: 1 } }, tag.name),
+    h('span', { style: { width: 14, display: 'inline-flex', color: FG } }, checked ? CHECK_ICON : null),
   )
 }
+
+/**
+ * The 8 preset colours as swatches, and, with `custom`, a small hex field
+ * (Enter or leaving it applies a readable value).
+ */
+function Palette({ value, onPick, label, custom }) {
+  const [text, setText] = React.useState('')
+  const current = normalizeHex(value)
+  const commit = () => {
+    if (!text.trim()) return
+    const hex = normalizeHex(text)
+    if (!hex) return
+    setText('')
+    if (hex !== current) onPick(hex)
+  }
+  const invalid = text.trim() !== '' && !normalizeHex(text)
+  return h(
+    'div',
+    { role: 'group', 'aria-label': label, style: S.wrap },
+    PALETTE.map((p) => {
+      const on = current === p.hex
+      return h('button', {
+        key: p.hex,
+        type: 'button',
+        className: 'mtg-plain',
+        'aria-pressed': on,
+        'aria-label': t(`palette.${p.name}`),
+        title: t(`palette.${p.name}`),
+        onClick: () => onPick(p.hex),
+        style: {
+          ...S.plain,
+          width: 16,
+          height: 16,
+          borderRadius: 999,
+          background: p.hex,
+          boxShadow: on ? `0 0 0 2px hsl(var(--background)), 0 0 0 3.5px ${p.hex}` : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
+        },
+      })
+    }),
+    custom
+      ? h(Input, {
+          value: text,
+          placeholder: current ?? '#rrggbb',
+          maxLength: 7,
+          spellCheck: false,
+          'aria-label': t('palette.hex'),
+          'aria-invalid': invalid || undefined,
+          onChange: (e) => setText(e.target.value),
+          onKeyDown: (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commit()
+            }
+          },
+          onBlur: commit,
+          style: { ...S.field, height: 22, width: 72, fontSize: 11, padding: '0 6px', fontFamily: 'ui-monospace, monospace', borderColor: invalid ? 'hsl(var(--destructive))' : undefined },
+        })
+      : null,
+  )
+}
+
+/** Width of an element, followed as it resizes (the tag bar wraps on what really fits). */
+function useWidth(initial) {
+  const ref = React.useRef(null)
+  const [width, setWidth] = React.useState(initial)
+  React.useEffect(() => {
+    const el = ref.current
+    if (!el || typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver((entries) => {
+      const w = Math.floor(entries[0]?.contentRect?.width ?? 0)
+      if (w > 0) setWidth(w)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width]
+}
+
+// ---------------------------------------------------------------- widget parts
 
 function Tabs({ tab, onChange }) {
   const tabs = ['missions', 'tasks']
@@ -94,7 +289,7 @@ function Tabs({ tab, onChange }) {
   }
   return h(
     'div',
-    { role: 'tablist', 'aria-label': t('tabs.label'), style: S.row, onKeyDown: onKey },
+    { role: 'tablist', 'aria-label': t('tabs.label'), style: { ...S.line, gap: 2, padding: 2, borderRadius: 6, background: 'hsl(var(--muted))', flex: 'none' }, onKeyDown: onKey },
     tabs.map((id) =>
       h(
         'button',
@@ -103,9 +298,20 @@ function Tabs({ tab, onChange }) {
           id: `mission-tags-tab-${id}`,
           type: 'button',
           role: 'tab',
+          className: 'mtg-plain',
           'aria-selected': tab === id,
           tabIndex: tab === id ? 0 : -1,
-          style: { ...S.button, fontWeight: tab === id ? 600 : 400, borderColor: tab === id ? 'hsl(var(--foreground))' : undefined },
+          style: {
+            ...S.plain,
+            height: 22,
+            padding: '0 8px',
+            borderRadius: 4,
+            fontSize: 12,
+            color: tab === id ? FG : MUTED,
+            fontWeight: tab === id ? 500 : 400,
+            background: tab === id ? 'hsl(var(--background))' : 'transparent',
+            boxShadow: tab === id ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+          },
           onClick: () => onChange(id),
         },
         t(`tabs.${id}`),
@@ -114,78 +320,171 @@ function Tabs({ tab, onChange }) {
   )
 }
 
+function SearchBox({ value, onChange }) {
+  return h(
+    'div',
+    { style: { position: 'relative', flex: '1 1 90px', minWidth: 72 } },
+    h('span', { style: { position: 'absolute', left: 7, top: 0, bottom: 0, display: 'flex', alignItems: 'center', color: MUTED, pointerEvents: 'none' } }, SEARCH_ICON),
+    h(Input, {
+      value,
+      placeholder: t('filter.searchPlaceholder'),
+      'aria-label': t('filter.search'),
+      onChange: (e) => onChange(e.target.value),
+      onKeyDown: (e) => {
+        if (e.key === 'Escape' && value) {
+          e.preventDefault()
+          onChange('')
+        }
+      },
+      style: { ...S.field, paddingLeft: 24, paddingRight: value ? 22 : 8, width: '100%' },
+    }),
+    value
+      ? h(
+          'button',
+          {
+            type: 'button',
+            className: 'mtg-plain',
+            'aria-label': t('filter.clearSearch'),
+            title: t('filter.clearSearch'),
+            onClick: () => onChange(''),
+            style: { ...S.plain, position: 'absolute', right: 5, top: 7, width: 12, height: 12, display: 'flex', color: MUTED },
+          },
+          CLOSE_ICON,
+        )
+      : null,
+  )
+}
+
+/** Tag pills on at most two lines; the rest behind "+N", which lists every tag. */
+function TagBar({ tags, selected, onToggle, match, onMatch }) {
+  const [ref, width] = useWidth(224)
+  const [open, setOpen] = React.useState(false)
+  const moreRef = React.useRef(null)
+  const count = fitPills(tags.map((x) => pillWidth(x.name)), width)
+  const { shown, rest } = splitOverflow(tags, count)
+  const hidden = tags.slice(shown.length)
+  const hiddenSelected = hidden.some((x) => selected.includes(x.id))
+  return h(
+    'div',
+    { style: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 } },
+    h(
+      'div',
+      { ref, role: 'group', 'aria-label': t('filter.tags'), style: S.wrap },
+      tags.length
+        ? shown.map((tag) => h(Pill, { key: tag.id, tag, pressed: selected.includes(tag.id), onClick: () => onToggle(tag.id) }))
+        : h('span', { style: S.note }, t('filter.noTags')),
+      rest
+        ? h(More, { count: rest, label: t('filter.moreLabel', { count: rest }), pressed: hiddenSelected || open, buttonRef: moreRef, onClick: () => setOpen((v) => !v) })
+        : null,
+    ),
+    selected.length > 1
+      ? h(
+          'div',
+          { style: { ...S.line, ...S.note } },
+          h('span', null, t('filter.matchPrefix')),
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'mtg-plain',
+              style: { ...S.plain, color: FG, textDecoration: 'underline dotted', textUnderlineOffset: 2 },
+              'aria-label': match === 'any' ? t('filter.matchAnyLabel') : t('filter.matchAllLabel'),
+              onClick: () => onMatch(match === 'any' ? 'all' : 'any'),
+            },
+            match === 'any' ? t('filter.matchAny') : t('filter.matchAll'),
+          ),
+        )
+      : null,
+    h(
+      AnchoredPopover,
+      { open: open && rest > 0, onClose: () => setOpen(false), anchorRef: moreRef, placement: 'below', label: t('filter.allTags'), width: 220, maxHeight: 320 },
+      h(
+        'div',
+        { style: { ...S.popover, gap: 0, padding: 4 } },
+        tags.map((tag) => h(TagOption, { key: tag.id, tag, checked: selected.includes(tag.id), onToggle: () => onToggle(tag.id) })),
+      ),
+    ),
+  )
+}
+
 function Row({ tab, item, onOpen }) {
   const title = item.title || t('list.untitled')
   const when = formatRelativeTime(tab === 'tasks' ? (item.updated_at ?? item.created_at) : item.started_at)
+  const meta = [item.agent ?? t('list.noAgent'), when, item.status, item.archived ? t('list.archived') : null].filter(Boolean).join(' · ')
+  const { shown, rest } = splitOverflow(item.tags ?? [], ROW_TAGS)
+  const others = (item.tags ?? []).slice(shown.length).map((x) => x.name).join(', ')
   return h(
     'li',
-    { style: { ...S.item, opacity: item.archived ? 0.65 : 1 } },
-    h('button', { type: 'button', style: S.open, 'aria-label': t('list.open', { title }), onClick: () => onOpen(item) }, title),
+    null,
     h(
-      'div',
-      { style: { ...S.row, ...S.small } },
-      h('span', null, item.agent ?? t('list.noAgent')),
-      when ? h('span', null, `· ${when}`) : null,
-      item.status ? h('span', null, `· ${item.status}`) : null,
-      item.archived ? h('span', null, `· ${t('list.archived')}`) : null,
+      'button',
+      {
+        type: 'button',
+        className: 'mtg-hover',
+        style: { ...S.plain, display: 'flex', flexDirection: 'column', gap: 2, width: '100%', padding: '4px 6px', borderRadius: 6, opacity: item.archived ? 0.6 : 1 },
+        title,
+        onClick: () => onOpen(item),
+      },
+      h('span', { style: { ...S.ellipsis, display: 'block', fontSize: 13, lineHeight: '18px', fontWeight: 500 } }, title),
+      h(
+        'span',
+        { style: { ...S.wrap, rowGap: 2 } },
+        h('span', { style: { ...S.ellipsis, ...S.note, flex: '0 1 auto' } }, meta),
+        ...shown.map((tag) => h(Pill, { key: tag.id, tag, small: true })),
+        rest ? h(More, { key: 'more', count: rest, label: t('list.moreTags', { names: others }), small: true }) : null,
+      ),
     ),
-    item.tags.length ? h('div', { style: S.row }, item.tags.map((tag) => h(Pill, { key: tag.id, tag }))) : null,
   )
 }
 
 function Settings({ rules, onChange }) {
   return h(
-    'section',
-    { 'aria-label': t('rules.title'), style: { ...S.item, gap: 8 } },
-    h('strong', null, t('rules.title')),
-    h('span', { style: S.small }, t('rules.intro')),
+    'div',
+    { style: { ...S.popover, gap: 10, padding: 10, fontSize: 12 } },
+    h('strong', { style: { fontSize: 12, fontWeight: 600 } }, t('rules.title')),
     RULE_KINDS.map((kind) => {
       const rule = rules.find((r) => r.kind === kind)
       if (!rule) return null
       const kindLabel = t(`rules.kind.${kind}`)
       return h(
         'div',
-        { key: kind, style: { ...S.row, justifyContent: 'space-between' } },
+        { key: kind, style: { display: 'flex', flexDirection: 'column', gap: 6 } },
         h(
-          'label',
-          { style: { ...S.row, flex: '1 1 140px' } },
-          h('input', {
-            type: 'checkbox',
-            checked: !!rule.enabled,
-            'aria-label': t('rules.toggle', { kind: kindLabel }),
-            onChange: (e) => onChange(kind, { enabled: e.target.checked }),
-          }),
-          h('span', null, kindLabel, h('br'), h('span', { style: S.small }, t(`rules.help.${kind}`))),
+          'div',
+          { style: { ...S.line, gap: 8 } },
+          h(Switch, { checked: !!rule.enabled, 'aria-label': t('rules.toggle', { kind: kindLabel }), onCheckedChange: (v) => onChange(kind, { enabled: !!v }) }),
+          h('span', { style: { display: 'flex', flexDirection: 'column', minWidth: 0 } }, h('span', null, kindLabel), h('span', { style: S.note }, t(`rules.help.${kind}`))),
         ),
-        h('input', {
-          type: 'color',
-          // Uncontrolled, re-keyed on the saved colour: saved once the picker loses focus,
-          // not on every drag step.
-          key: rule.color,
-          defaultValue: rule.color,
-          'aria-label': t('rules.color', { kind: kindLabel }),
-          onBlur: (e) => e.target.value !== rule.color && onChange(kind, { color: e.target.value }),
-        }),
+        h(Palette, { value: rule.color, custom: true, label: t('rules.color', { kind: kindLabel }), onPick: (color) => onChange(kind, { color }) }),
       )
     }),
-    h(
-      'div',
-      { style: { ...S.small, borderTop: BORDER, paddingTop: 6 } },
-      h('strong', null, t('setup.title')),
-      h('div', null, t('setup.body', { skill: FEATURE_SKILL })),
-    ),
+    h('span', { style: S.note }, t('rules.intro')),
+    h(Separator, null),
+    h('div', { style: S.note }, h('strong', { style: { color: FG, fontWeight: 500 } }, t('setup.title')), h('div', null, t('setup.body', { skill: FEATURE_SKILL }))),
   )
 }
 
+/** Asks before a destructive gesture, in Timon's own dialog when the host has it. */
+async function confirmDelete(name) {
+  if (typeof confirmAction === 'function') {
+    return confirmAction({ title: t('views.deleteTitle', { name }), description: t('views.deleteConfirm'), confirmLabel: t('views.delete'), destructive: true })
+  }
+  return typeof window === 'undefined' || !window.confirm || window.confirm(`${t('views.deleteTitle', { name })} ${t('views.deleteConfirm')}`)
+}
+
 /**
- * Saved views: apply, save the current filters, update, rename, reorder, delete.
- * `call` talks to /views; `current` is the filter of the widget right now.
+ * Saved views as compact chips: "All", each view (its "…" menu shows on hover or focus),
+ * then "+" which saves the current filters under a name typed in a small popover.
  */
-function Views({ views, current, onApply, call, onChange }) {
+function Views({ views, current, onApply, onReset, call, onChange }) {
+  const [editor, setEditor] = React.useState(null) // { mode: 'create' } | { mode: 'rename', view }
   const [name, setName] = React.useState('')
-  const [renaming, setRenaming] = React.useState(null) // { id, value }
   const [error, setError] = React.useState('')
   const [busy, setBusy] = React.useState(false)
+  const plusRef = React.useRef(null)
+  const renameRef = React.useRef(null)
+  const chips = React.useRef({})
+  const keepFocus = React.useRef(false) // rename chosen in a menu: the menu must not take the focus back
   const json = { 'content-type': 'application/json' }
 
   const run = async (fn) => {
@@ -201,14 +500,39 @@ function Views({ views, current, onApply, call, onChange }) {
       setBusy(false)
     }
   }
-  const save = (e) => {
+  const close = () => {
+    setEditor(null)
+    setError('')
+  }
+  const openCreate = () => {
+    setName('')
+    setError('')
+    setEditor((cur) => (cur?.mode === 'create' ? null : { mode: 'create' }))
+  }
+  const openRename = (view) => {
+    renameRef.current = chips.current[view.id] ?? null
+    keepFocus.current = true
+    setName(view.name)
+    setError('')
+    // After the menu has closed and given its focus back, so the field keeps it.
+    setTimeout(() => setEditor({ mode: 'rename', view }), 0)
+  }
+  const submit = (e) => {
     e.preventDefault()
-    const v = validViewName(name, views)
+    if (busy || !editor) return
+    const renaming = editor.mode === 'rename' ? editor.view : null
+    const v = validViewName(name, views, renaming?.id)
     if (v.error) return setError(t(`views.error.${v.error}`))
     run(async () => {
-      const body = await call('views', { method: 'POST', headers: json, body: JSON.stringify({ name: v.name, filter: current }) })
+      if (renaming) {
+        const body = await call(`views/${renaming.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ name: v.name }) })
+        if (body?.view) onChange(views.map((x) => (x.id === renaming.id ? body.view : x)))
+      } else {
+        const body = await call('views', { method: 'POST', headers: json, body: JSON.stringify({ name: v.name, filter: current }) })
+        onChange(body?.view ? [...views, body.view] : views)
+      }
       setName('')
-      onChange(body?.view ? [...views, body.view] : views)
+      setEditor(null)
     })
   }
   const update = (view) =>
@@ -216,16 +540,6 @@ function Views({ views, current, onApply, call, onChange }) {
       const body = await call(`views/${view.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ filter: current }) })
       if (body?.view) onChange(views.map((x) => (x.id === view.id ? body.view : x)))
     })
-  const rename = (e) => {
-    e.preventDefault()
-    const v = validViewName(renaming.value, views, renaming.id)
-    if (v.error) return setError(t(`views.error.${v.error}`))
-    run(async () => {
-      const body = await call(`views/${renaming.id}`, { method: 'PATCH', headers: json, body: JSON.stringify({ name: v.name }) })
-      if (body?.view) onChange(views.map((x) => (x.id === renaming.id ? body.view : x)))
-      setRenaming(null)
-    })
-  }
   const move = (view, step) => {
     const ids = moveId(views.map((x) => x.id), view.id, step)
     run(async () => {
@@ -233,82 +547,144 @@ function Views({ views, current, onApply, call, onChange }) {
       if (Array.isArray(body?.views)) onChange(body.views)
     })
   }
-  const remove = (view) => {
-    if (typeof window !== 'undefined' && window.confirm && !window.confirm(t('views.deleteConfirm', { name: view.name }))) return
+  const remove = async (view) => {
+    if (!(await confirmDelete(view.name))) return
     run(async () => {
       await call(`views/${view.id}`, { method: 'DELETE' })
       onChange(views.filter((x) => x.id !== view.id))
     })
   }
 
+  const chipStyle = (active) => ({
+    ...S.line,
+    gap: 0,
+    height: 22,
+    maxWidth: 160,
+    borderRadius: 999,
+    fontSize: 12,
+    color: active ? FG : MUTED,
+    background: active ? 'hsl(var(--muted))' : 'transparent',
+    boxShadow: `inset 0 0 0 1px hsl(var(--border))`,
+  })
+  const chipButton = (active) => ({ ...S.plain, ...S.ellipsis, height: 22, lineHeight: '22px', padding: '0 8px', borderRadius: 999, fontWeight: active ? 500 : 400 })
+  const allActive = sameFilter(current, NO_FILTER)
+
   return h(
-    'section',
-    { 'aria-label': t('views.title'), style: { ...S.item, gap: 6 } },
-    h('strong', null, t('views.title')),
-    views.length
-      ? h(
-          'ul',
-          { style: S.list },
-          views.map((view, i) => {
-            const active = sameFilter(view.filter, current)
-            if (renaming?.id === view.id) {
-              return h(
-                'li',
-                { key: view.id },
-                h(
-                  'form',
-                  { style: S.row, onSubmit: rename },
-                  h('input', { style: S.input, autoFocus: true, value: renaming.value, maxLength: 120, 'aria-label': t('views.name'), onChange: (e) => setRenaming({ id: view.id, value: e.target.value }) }),
-                  h('button', { type: 'submit', style: S.button, disabled: busy }, t('views.renameConfirm')),
-                  h('button', { type: 'button', style: S.button, onClick: () => (setRenaming(null), setError('')) }, t('views.cancel')),
-                ),
-              )
-            }
-            return h(
-              'li',
-              { key: view.id, style: { ...S.row, flexWrap: 'wrap' } },
+    'div',
+    { style: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 } },
+    h(
+      'div',
+      { role: 'group', 'aria-label': t('views.title'), style: S.wrap },
+      h(
+        'span',
+        { style: chipStyle(allActive) },
+        h('button', { type: 'button', className: 'mtg-plain', style: chipButton(allActive), 'aria-pressed': allActive, 'aria-label': t('views.allLabel'), onClick: onReset }, t('views.all')),
+      ),
+      views.map((view, i) => {
+        const active = !allActive && sameFilter(view.filter, current)
+        return h(
+          'span',
+          { key: view.id, className: 'mtg-chip', ref: (el) => (chips.current[view.id] = el), style: { ...chipStyle(active), paddingRight: 2 } },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: 'mtg-plain',
+              style: { ...chipButton(active), paddingRight: 2 },
+              'aria-pressed': active,
+              'aria-label': active ? t('views.active', { name: view.name }) : t('views.apply', { name: view.name }),
+              title: view.name,
+              onClick: () => onApply(view),
+            },
+            view.name,
+          ),
+          h(
+            DropdownMenu,
+            null,
+            h(
+              DropdownMenuTrigger,
+              { asChild: true },
               h(
                 'button',
                 {
                   type: 'button',
-                  style: { ...S.button, fontWeight: active ? 600 : 400, borderColor: active ? 'hsl(var(--foreground))' : undefined, overflowWrap: 'anywhere' },
-                  'aria-pressed': active,
-                  'aria-label': active ? t('views.active', { name: view.name }) : t('views.apply', { name: view.name }),
-                  onClick: () => onApply(view),
+                  className: 'mtg-more mtg-plain',
+                  disabled: busy,
+                  'aria-label': t('views.menu', { name: view.name }),
+                  style: { ...S.plain, width: 18, height: 18, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: MUTED, flex: 'none' },
                 },
-                view.name,
+                MORE_ICON,
               ),
-              h('button', { type: 'button', style: S.button, disabled: busy, title: t('views.update', { name: view.name }), 'aria-label': t('views.update', { name: view.name }), onClick: () => update(view) }, '↻'),
-              h('button', { type: 'button', style: S.button, disabled: busy, title: t('views.rename', { name: view.name }), 'aria-label': t('views.rename', { name: view.name }), onClick: () => setRenaming({ id: view.id, value: view.name }) }, '✎'),
-              h('button', { type: 'button', style: S.button, disabled: busy || i === 0, title: t('views.up', { name: view.name }), 'aria-label': t('views.up', { name: view.name }), onClick: () => move(view, -1) }, '↑'),
-              h('button', { type: 'button', style: S.button, disabled: busy || i === views.length - 1, title: t('views.down', { name: view.name }), 'aria-label': t('views.down', { name: view.name }), onClick: () => move(view, 1) }, '↓'),
-              h('button', { type: 'button', style: S.button, disabled: busy, title: t('views.delete', { name: view.name }), 'aria-label': t('views.delete', { name: view.name }), onClick: () => remove(view) }, '✕'),
-            )
-          }),
+            ),
+            h(
+              DropdownMenuContent,
+              {
+                align: 'start',
+                sideOffset: 4,
+                style: { minWidth: 180, fontSize: 12 },
+                onCloseAutoFocus: (e) => {
+                  if (!keepFocus.current) return
+                  keepFocus.current = false
+                  e.preventDefault()
+                },
+              },
+              h(DropdownMenuItem, { onSelect: () => update(view) }, t('views.update')),
+              h(DropdownMenuItem, { onSelect: () => openRename(view) }, t('views.rename')),
+              h(DropdownMenuItem, { disabled: i === 0, onSelect: () => move(view, -1) }, t('views.up')),
+              h(DropdownMenuItem, { disabled: i === views.length - 1, onSelect: () => move(view, 1) }, t('views.down')),
+              h(DropdownMenuSeparator, null),
+              h(DropdownMenuItem, { style: { color: 'hsl(var(--destructive))' }, onSelect: () => remove(view) }, t('views.delete')),
+            ),
+          ),
         )
-      : h('span', { style: S.small }, t('views.none')),
-    h(
-      'form',
-      { style: S.row, onSubmit: save },
-      h('input', { style: S.input, value: name, maxLength: 120, placeholder: t('views.namePlaceholder'), 'aria-label': t('views.save'), onChange: (e) => setName(e.target.value) }),
-      h('button', { type: 'submit', style: S.button, disabled: busy }, t('views.saveButton')),
+      }),
+      h(
+        'button',
+        {
+          ref: plusRef,
+          type: 'button',
+          className: 'mtg-hover',
+          'aria-label': t('views.add'),
+          'aria-expanded': editor?.mode === 'create',
+          title: t('views.add'),
+          onClick: openCreate,
+          style: { ...S.plain, width: 22, height: 22, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: MUTED, boxShadow: 'inset 0 0 0 1px hsl(var(--border))' },
+        },
+        PLUS_ICON,
+      ),
     ),
-    error ? h('div', { role: 'alert', style: S.small }, error) : null,
+    error && !editor ? h('div', { role: 'alert', style: S.note }, error) : null,
+    h(
+      AnchoredPopover,
+      {
+        open: !!editor,
+        onClose: close,
+        anchorRef: editor?.mode === 'rename' ? renameRef : plusRef,
+        placement: 'below',
+        label: editor?.mode === 'rename' ? t('views.renameTitle') : t('views.add'),
+        width: 220,
+        sheet: true,
+      },
+      h(
+        'form',
+        { style: S.popover, onSubmit: submit },
+        h(Input, {
+          autoFocus: true,
+          value: name,
+          maxLength: 120,
+          placeholder: t('views.namePlaceholder'),
+          'aria-label': t('views.name'),
+          onChange: (e) => setName(e.target.value),
+          style: S.field,
+        }),
+        h('span', { style: S.note }, editor?.mode === 'rename' ? t('views.renameHint') : t('views.saveHint')),
+        error ? h('div', { role: 'alert', style: { ...S.note, color: 'hsl(var(--destructive))' } }, error) : null,
+      ),
+    ),
   )
 }
 
-const TAG_ICON = h(
-  'svg',
-  { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-  h('path', { d: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z' }),
-  h('circle', { cx: 7.5, cy: 7.5, r: 1.5 }),
-)
-const ARCHIVE_ICON = h(
-  'svg',
-  { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
-  h('rect', { x: 2, y: 3, width: 20, height: 5, rx: 1 }),
-  h('path', { d: 'M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4' }),
-)
+// ---------------------------------------------------------------- chat buttons
 
 /**
  * One state per mission ({archived, tags}) shared by every chat button of that mission.
@@ -374,12 +750,17 @@ function useMissionState(states, missionId) {
   return { value, failed }
 }
 
+/**
+ * Narrow tag panel: every tag on one clickable line (dot, name, check), then one
+ * "New tag…" field with its colour dot. Enter creates the tag and puts it on the mission.
+ */
 function TagControl({ states, call, missionId }) {
   const { value } = useMissionState(states, missionId)
   const [open, setOpen] = React.useState(false)
   const [all, setAll] = React.useState([])
   const [name, setName] = React.useState('')
   const [color, setColor] = React.useState(DEFAULT_NEW_COLOR)
+  const [colors, setColors] = React.useState(false)
   const [error, setError] = React.useState('')
   const [busy, setBusy] = React.useState(false)
   const anchor = React.useRef(null)
@@ -391,6 +772,7 @@ function TagControl({ states, call, missionId }) {
 
   React.useEffect(() => {
     if (open) loadTags()
+    else setColors(false)
   }, [open])
 
   const current = (value?.tags ?? []).map((x) => x.id)
@@ -408,6 +790,7 @@ function TagControl({ states, call, missionId }) {
   const toggle = (id) => run(() => states.setTags(missionId, toggleId(current, id)))
   const create = (e) => {
     e.preventDefault()
+    if (busy) return
     const v = validNewTag(name, all)
     if (v.error) return setError(t(`chat.error.${v.error}`))
     run(async () => {
@@ -427,6 +810,7 @@ function TagControl({ states, call, missionId }) {
         throw err
       }
       setName('')
+      setColors(false)
       if (tag) {
         setAll((cur) => [...cur, tag])
         await states.setTags(missionId, [...current, tag.id])
@@ -440,38 +824,59 @@ function TagControl({ states, call, missionId }) {
     h('span', { ref: anchor, style: { display: 'inline-flex' } }, h(MessageActionButton, { label: t('chat.tag'), pressed: open, active: current.length > 0, onClick: () => setOpen((v) => !v) }, TAG_ICON)),
     h(
       AnchoredPopover,
-      { open, onClose: () => setOpen(false), anchorRef: anchor, placement: 'below', label: t('chat.tagTitle'), width: 280, sheet: true },
+      { open, onClose: () => setOpen(false), anchorRef: anchor, placement: 'below', label: t('chat.tagTitle'), width: 240, sheet: true },
       h(
         'div',
-        { style: { ...S.root, padding: 10 } },
+        { style: { ...S.popover, padding: 4, gap: 4 } },
         all.length
           ? h(
               'div',
-              { style: S.list },
-              sortTags(all, 'missions').map((tag) =>
-                h(
-                  'label',
-                  { key: tag.id, style: { ...S.row, flexWrap: 'nowrap' } },
-                  h('input', { type: 'checkbox', checked: current.includes(tag.id), disabled: busy, onChange: () => toggle(tag.id) }),
-                  h(Pill, { tag }),
-                ),
-              ),
+              { style: { display: 'flex', flexDirection: 'column', maxHeight: 240, overflowY: 'auto' } },
+              sortTags(all, 'missions').map((tag) => h(TagOption, { key: tag.id, tag, checked: current.includes(tag.id), disabled: busy, onToggle: () => toggle(tag.id) })),
             )
-          : h('span', { style: S.small }, t('chat.noTags')),
+          : h('span', { style: { ...S.note, padding: '4px 6px' } }, t('chat.noTags')),
         h(
           'form',
-          { style: { ...S.row, borderTop: BORDER, paddingTop: 8 }, onSubmit: create },
-          h('input', { style: S.input, value: name, maxLength: 120, placeholder: t('chat.newName'), 'aria-label': t('chat.newName'), onChange: (e) => setName(e.target.value) }),
-          h('input', { type: 'color', value: color, 'aria-label': t('chat.newColor'), onChange: (e) => setColor(e.target.value) }),
-          h('button', { type: 'submit', style: S.button, disabled: busy }, t('chat.create')),
+          { style: { ...S.line, gap: 6, padding: '4px 4px 2px', borderTop: all.length ? HAIRLINE : 'none' }, onSubmit: create },
+          h('button', {
+            type: 'button',
+            className: 'mtg-plain',
+            'aria-label': t('chat.newColor'),
+            'aria-expanded': colors,
+            title: t('chat.newColor'),
+            onClick: () => setColors((v) => !v),
+            style: { ...S.plain, width: 14, height: 14, borderRadius: 999, background: color, flex: 'none', boxShadow: colors ? `0 0 0 2px hsl(var(--background)), 0 0 0 3.5px ${color}` : 'none' },
+          }),
+          h(Input, {
+            value: name,
+            maxLength: 120,
+            placeholder: t('chat.newName'),
+            'aria-label': t('chat.newName'),
+            onChange: (e) => setName(e.target.value),
+            style: { ...S.field, flex: 1, minWidth: 0 },
+          }),
         ),
-        error ? h('div', { role: 'alert', style: S.small }, error) : null,
+        colors
+          ? h(
+              'div',
+              { style: { padding: '2px 4px 4px 24px' } },
+              h(Palette, {
+                value: color,
+                label: t('chat.newColor'),
+                onPick: (c) => {
+                  setColor(c)
+                  setColors(false)
+                },
+              }),
+            )
+          : null,
+        error ? h('div', { role: 'alert', style: { ...S.note, padding: '0 6px 4px', color: 'hsl(var(--destructive))' } }, error) : null,
       ),
     ),
   )
 }
 
-function ArchiveControl({ states, call, missionId }) {
+function ArchiveControl({ states, missionId }) {
   const { value } = useMissionState(states, missionId)
   const [busy, setBusy] = React.useState(false)
   const archived = !!value?.archived
@@ -486,8 +891,10 @@ function ArchiveControl({ states, call, missionId }) {
       setBusy(false)
     }
   }
-  return h(MessageActionButton, { label: archived ? t('chat.unarchive') : t('chat.archive'), pressed: archived, active: archived, onClick }, ARCHIVE_ICON)
+  return h(MessageActionButton, { label: archived ? t('chat.unarchive') : t('chat.archive'), pressed: archived, active: archived, onClick }, archiveIcon(16))
 }
+
+// ---------------------------------------------------------------- entry point
 
 /** @param {any} ctx  Timon ClientContext */
 export function apply(ctx) {
@@ -497,7 +904,8 @@ export function apply(ctx) {
     return res.status === 204 ? null : res.json()
   }
 
-  function MissionTagsWidget({ className, poignee }) {
+  // `handle` from API 17, `poignee` before: the island's drag handle and menu.
+  function MissionTagsWidget({ className, handle, poignee }) {
     const [tab, setTab] = React.useState('missions')
     const [selected, setSelected] = React.useState([])
     const [match, setMatch] = React.useState('all')
@@ -513,6 +921,7 @@ export function apply(ctx) {
     const [settings, setSettings] = React.useState(false)
     const [tick, setTick] = React.useState(0)
     const latest = React.useRef(0)
+    const gear = React.useRef(null)
 
     // Debounce the search box: one request per pause, not per key.
     React.useEffect(() => {
@@ -520,7 +929,7 @@ export function apply(ctx) {
       return () => clearTimeout(id)
     }, [text])
 
-    // Tags and rules: on mount and on refresh.
+    // Tags, rules and views: on mount and on refresh.
     React.useEffect(() => {
       let live = true
       Promise.all([call('tags'), call('rules'), call('views')])
@@ -558,100 +967,70 @@ export function apply(ctx) {
         .then((body) => body?.rule && setRules((cur) => cur.map((r) => (r.kind === kind ? body.rule : r))))
         .catch(() => setStatus('error'))
 
-    const applyView = (view) => {
-      const s = stateOfView(view.filter)
+    const applyFilter = (filter) => {
+      const s = stateOfView(filter)
       setSelected(pruneIds(s.selected, tags)) // a tag deleted since the view was saved is dropped
       setMatch(s.match)
       setText(s.text)
       setQ(s.text)
       setArchives(s.archives)
+    }
+    const applyView = (view) => {
+      applyFilter(view.filter)
       setTab('missions')
     }
     const currentFilter = viewFilterOf({ tags: selected, match, q: text, archives })
     const open = (item) => ctx.navigate(targetPath(tab, item))
-    const shown = sortTags(tags, tab).filter((x) => ((tab === 'tasks' ? x.task_count : x.mission_count) ?? 0) > 0 || selected.includes(x.id))
+    const bar = sortTags(tags, tab).filter((x) => ((tab === 'tasks' ? x.task_count : x.mission_count) ?? 0) > 0 || selected.includes(x.id))
     const filtering = selected.length > 0 || q !== '' || text !== ''
 
     const actions = h(
       React.Fragment,
       null,
-      h('button', { type: 'button', style: S.button, 'aria-pressed': settings, onClick: () => setSettings((v) => !v) }, t('widget.settings')),
-      h('button', { type: 'button', style: S.button, onClick: () => setTick((n) => n + 1) }, t('widget.refresh')),
-      poignee,
+      h(IconButton, { label: t('widget.refresh'), onClick: () => setTick((n) => n + 1) }, REFRESH_ICON),
+      h(IconButton, { label: t('widget.settings'), buttonRef: gear, expanded: settings, onClick: () => setSettings((v) => !v) }, GEAR_ICON),
+      handle ?? poignee ?? null,
     )
 
     return h(
-      Tile,
-      { title: t('widget.title'), actions, className },
+      TooltipProvider,
+      { delayDuration: 300 },
       h(
-        'div',
-        { style: S.root },
-        settings ? h(Settings, { rules, onChange: patchRule }) : null,
-        h(Views, { views, current: currentFilter, onApply: applyView, call, onChange: setViews }),
-        h(Tabs, { tab, onChange: setTab }),
-        h('input', {
-          type: 'search',
-          style: S.input,
-          value: text,
-          placeholder: t('filter.searchPlaceholder'),
-          'aria-label': t('filter.search'),
-          onChange: (e) => setText(e.target.value),
-        }),
+        Tile,
+        { title: t('widget.title'), actions, className },
         h(
           'div',
-          { role: 'group', 'aria-label': t('filter.tags'), style: S.row },
-          shown.length
-            ? shown.map((tag) => h(Pill, { key: tag.id, tag, pressed: selected.includes(tag.id), onClick: () => setSelected((cur) => toggleId(cur, tag.id)) }))
-            : h('span', { style: S.small }, t('filter.noTags')),
+          { style: S.root },
+          h(Views, { views, current: currentFilter, onApply: applyView, onReset: () => applyFilter(NO_FILTER), call, onChange: setViews }),
+          h(
+            'div',
+            { style: { ...S.wrap, gap: 6 } },
+            h(Tabs, { tab, onChange: setTab }),
+            h(SearchBox, { value: text, onChange: setText }),
+            tab === 'missions'
+              ? h(IconButton, { label: archives ? t('filter.hideArchives') : t('filter.showArchives'), pressed: archives, onClick: () => setArchives((v) => !v) }, archiveIcon(14))
+              : null,
+          ),
+          h(TagBar, { tags: bar, selected, onToggle: (id) => setSelected((cur) => toggleId(cur, id)), match, onMatch: setMatch }),
+          status === 'error'
+            ? h('div', { role: 'alert', style: S.note }, t('errors.unavailable'))
+            : status === 'loading'
+              ? h('div', { role: 'status', style: S.note }, t('widget.loading'))
+              : h(
+                  React.Fragment,
+                  null,
+                  h('div', { role: 'status', style: S.note }, t('list.count', { count: items.length })),
+                  items.length
+                    ? h('ul', { style: { listStyle: 'none', margin: '0 -6px', padding: 0, display: 'flex', flexDirection: 'column', gap: 1 } }, items.map((item) => h(Row, { key: item.id, tab, item, onOpen: open })))
+                    : h('div', { style: S.note }, filtering ? t('list.empty') : t('list.emptyAll')),
+                  truncated ? h('div', { style: S.note }, t('list.truncated')) : null,
+                ),
+          h(
+            AnchoredPopover,
+            { open: settings, onClose: () => setSettings(false), anchorRef: gear, placement: 'below', label: t('rules.title'), width: 264, sheet: true },
+            h(Settings, { rules, onChange: patchRule }),
+          ),
         ),
-        h(
-          'div',
-          { style: S.row },
-          selected.length > 1
-            ? h(
-                'select',
-                { style: S.button, value: match, 'aria-label': t('filter.matchLabel'), onChange: (e) => setMatch(e.target.value) },
-                h('option', { value: 'all' }, t('filter.matchAll')),
-                h('option', { value: 'any' }, t('filter.matchAny')),
-              )
-            : null,
-          tab === 'missions'
-            ? h(
-                'label',
-                { style: { ...S.row, ...S.small } },
-                h('input', { type: 'checkbox', role: 'switch', checked: archives, onChange: (e) => setArchives(e.target.checked) }),
-                t('filter.archives'),
-              )
-            : null,
-          filtering
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  style: S.button,
-                  onClick: () => {
-                    setSelected([])
-                    setText('')
-                    setQ('')
-                  },
-                },
-                t('filter.clear'),
-              )
-            : null,
-        ),
-        status === 'error'
-          ? h('div', { role: 'alert', style: S.small }, t('errors.unavailable'))
-          : status === 'loading'
-            ? h('div', { role: 'status', style: S.small }, t('widget.loading'))
-            : h(
-                React.Fragment,
-                null,
-                h('div', { role: 'status', style: S.small }, t('list.count', { count: items.length })),
-                items.length
-                  ? h('ul', { style: S.list }, items.map((item) => h(Row, { key: item.id, tab, item, onOpen: open })))
-                  : h('div', { style: S.small }, filtering ? t('list.empty') : t('list.emptyAll')),
-                truncated ? h('div', { style: S.small }, t('list.truncated')) : null,
-              ),
       ),
     )
   }
@@ -665,6 +1044,7 @@ export function apply(ctx) {
       return h(Control, { states, call, missionId: message.missionId })
     }
 
+  const removeStyles = injectStyles()
   const disposers = [
     ctx.slots.register(
       {
@@ -676,5 +1056,8 @@ export function apply(ctx) {
     ctx.slots.register({ slot: 'chat.message.action' }, chatButton(TagControl)),
     ctx.slots.register({ slot: 'chat.message.action' }, chatButton(ArchiveControl)),
   ]
-  return () => disposers.forEach((d) => typeof d === 'function' && d())
+  return () => {
+    disposers.forEach((d) => typeof d === 'function' && d())
+    removeStyles()
+  }
 }

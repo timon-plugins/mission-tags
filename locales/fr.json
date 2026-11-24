@@ -12,15 +12,21 @@
     "tasks": "Tâches"
   },
   "filter": {
-    "search": "Rechercher",
-    "searchPlaceholder": "Titre, agent ou tag",
+    "search": "Rechercher dans les titres, agents et tags",
+    "searchPlaceholder": "Rechercher",
+    "clearSearch": "Effacer la recherche",
     "tags": "Filtrer par tag",
-    "matchAll": "Tous les tags",
-    "matchAny": "Un des tags",
-    "matchLabel": "Combiner les tags choisis",
-    "clear": "Effacer les filtres",
-    "archives": "Voir les archives",
-    "noTags": "Aucun tag pour l’instant. Ils apparaissent dès qu’une mission ou une tâche est taguée."
+    "noTags": "Aucun tag pour l’instant.",
+    "more": "+{count}",
+    "moreLabel": "{count, plural, one {# autre tag} other {# autres tags}}",
+    "allTags": "Tous les tags",
+    "matchPrefix": "Tags :",
+    "matchAll": "tous",
+    "matchAny": "un des",
+    "matchAllLabel": "Éléments portant tous les tags choisis. Passer à un des tags",
+    "matchAnyLabel": "Éléments portant un des tags choisis. Passer à tous les tags",
+    "showArchives": "Voir les archives",
+    "hideArchives": "Masquer les archives"
   },
   "list": {
     "count": "{count, plural, =0 {Rien à afficher} one {# élément} other {# éléments}}",
@@ -28,12 +34,9 @@
     "emptyAll": "Rien ici pour l’instant.",
     "untitled": "Sans titre",
     "archived": "Archivée",
-    "open": "Ouvrir {title}",
     "truncated": "Seuls les éléments les plus récents sont listés. Choisissez un tag pour atteindre les plus anciens.",
-    "noAgent": "Aucun agent"
-  },
-  "tag": {
-    "selected": "{name}, sélectionné"
+    "noAgent": "Aucun agent",
+    "moreTags": "Aussi tagué : {names}"
   },
   "rules": {
     "title": "Tags automatiques",
@@ -51,6 +54,17 @@
       "feature": "Trois mots, posés par l’agent"
     }
   },
+  "palette": {
+    "blue": "Bleu",
+    "green": "Vert",
+    "pink": "Rose",
+    "indigo": "Indigo",
+    "amber": "Ambre",
+    "red": "Rouge",
+    "teal": "Sarcelle",
+    "slate": "Ardoise",
+    "hex": "Couleur libre (hex, Entrée pour appliquer)"
+  },
   "setup": {
     "title": "Laisser les agents poser le tag fonctionnalité",
     "body": "Ouvrez l’agent dans Agents, attachez la skill {skill}, puis enregistrez. Timon ne l’attache jamais à votre place. L’agent tague alors chaque nouvelle mission avec un résumé en trois mots."
@@ -64,10 +78,9 @@
     "tagTitle": "Tags de cette conversation",
     "archive": "Archiver",
     "unarchive": "Désarchiver",
-    "noTags": "Aucun tag pour l'instant. Créez le premier ci-dessous.",
-    "newName": "Nouveau tag",
+    "noTags": "Aucun tag pour l’instant. Saisissez un nom ci-dessous.",
+    "newName": "Nouveau tag…",
     "newColor": "Couleur du nouveau tag",
-    "create": "Ajouter",
     "error": {
       "empty": "Saisissez un nom pour le tag.",
       "long": "Le nom est trop long (48 caractères au plus).",
@@ -76,21 +89,24 @@
   },
   "views": {
     "title": "Vues",
-    "none": "Aucune vue enregistrée. Réglez des filtres, puis enregistrez-les sous un nom.",
+    "all": "Tout",
+    "allLabel": "Tous les éléments, sans filtre",
     "apply": "Appliquer la vue {name}",
     "active": "{name}, appliquée",
-    "save": "Enregistrer les filtres actuels",
+    "add": "Enregistrer les filtres actuels comme vue",
     "name": "Nom de la vue",
     "namePlaceholder": "Nom de la vue",
-    "saveButton": "Enregistrer",
-    "update": "Mettre à jour {name} avec les filtres actuels",
-    "rename": "Renommer {name}",
-    "renameConfirm": "Renommer",
-    "cancel": "Annuler",
-    "up": "Monter {name}",
-    "down": "Descendre {name}",
-    "delete": "Supprimer {name}",
-    "deleteConfirm": "Supprimer la vue {name} ? Les tags et les missions ne changent pas.",
+    "saveHint": "Entrée enregistre les filtres actuels.",
+    "renameTitle": "Renommer la vue",
+    "renameHint": "Entrée renomme la vue.",
+    "menu": "Gérer la vue {name}",
+    "update": "Mettre à jour avec les filtres actuels",
+    "rename": "Renommer…",
+    "up": "Déplacer à gauche",
+    "down": "Déplacer à droite",
+    "delete": "Supprimer",
+    "deleteTitle": "Supprimer la vue {name} ?",
+    "deleteConfirm": "Les tags et les missions ne changent pas.",
     "error": {
       "empty": "Saisissez un nom pour la vue.",
       "long": "Le nom est trop long (64 caractères au plus).",
