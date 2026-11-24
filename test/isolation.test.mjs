@@ -1,6 +1,7 @@
 // Two accounts on one installation never see nor change each other's data.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { setup, ALICE, BOB, fixtureMissions } from './helpers.mjs'
 
 test('account B neither sees nor modifies the tags of account A', async () => {
@@ -50,9 +51,14 @@ test('views and rules are per account', async () => {
   assert.equal((await call(ALICE, 'get', '/views')).body.views.length, 1)
 })
 
-test('a request without a signed-in account is refused on every route, never defaulted', async () => {
+test('a request without a signed-in account is refused on every route but the declared public ones', async () => {
   const { call, router } = setup({ missions: fixtureMissions() })
+  // The manifest's public paths are the only exception (the agent feature route, decision D3).
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const publicPaths = new Set(pkg.timon.routes.publicPaths.map((p) => `${p.method.toLowerCase()} ${p.path}`))
+  assert.deepEqual([...publicPaths], ['post /agent/feature'])
   for (const r of router.routes) {
+    if (publicPaths.has(`${r.method} ${r.path}`)) continue
     const url = r.path.replace(':id', 'm-a1').replace(':kind', 'agent')
     const res = await call(undefined, r.method, url, {})
     assert.equal(res.status, 401, `${r.method} ${r.path}`)

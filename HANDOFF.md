@@ -160,6 +160,31 @@ Chaque route vérifie que la mission ou la tâche est visible du compte appelant
   des tables locales (`mission_tags`, `archives`) et lit chaque mission par `get(id)` (≤ 500) : un tag sur une
   vieille mission la retrouve. Pas de copie locale du titre/agent tant que ça suffit.
 
+### Résultats des vérifications de la phase 2 (2026-11-24, lus dans le code du daemon 0.1.7 installé)
+
+**6.3 — lien tâche → mission : OUI, `task.mission_id`.**
+- Le dispatcher pose `status = 'IN_PROGRESS'` et `mission_id` dans la même requête (`dist/db.js`,
+  `assignTaskMissionStmt`). `mission_id` n'est pas une colonne surveillée, mais le passage de statut l'est :
+  l'événement `task_updated` (`changed` contient `status`) arrive avec un instantané de la tâche lu juste après
+  l'écriture (`dist/plugins/task-events.js`, `toPluginTask` = la ligne entière), donc `task.mission_id` y est.
+- La mission d'une tâche est créée avec `ownerUserId = task.owner_user_id` (`dist/dispatcher.js`) : même compte.
+- Son titre est posé après le départ (`mission_title_changed`, source `preset`/`generated`) : à `mission_started`,
+  `title` est le plus souvent `null` (`dist/db.js`, `createMission` n'écrit pas de titre).
+
+**6.4 — missions lancées par un agent : OUI, dans l'identité du propriétaire.**
+- `POST /api/missions` (`handleSpawn`, `dist/http-helpers.js`) prend `ownerUserId = req.auth.user.id` ; un appel
+  avec le jeton de mission s'authentifie comme le propriétaire de la mission (6.1). La sous-mission a donc le
+  même propriétaire, et `mission_started` lui est livré dans son identité (`dist/plugins/mission-events.js`,
+  `todoEventAudience` → `integrationRequestIdentity`). `origin` = `{ kind: <canal>, id: null }`.
+- Une mission sans propriétaire (`owner_user_id` nul) n'est livrée à personne : rien à tagger, sans erreur.
+- Les gestionnaires `mission_*` / `task_*` tournent un à la fois par plugin, dans l'ordre, avec `ctx.user()` =
+  propriétaire ; `mission_complete` (signal) arrive pour tous les comptes, hors identité.
+
+**Route publique (D3) vérifiée dans le code** : `dist/plugins/public-paths.js` + `context.js` (`router()`) : un
+appel **sans** en-tête `Authorization` passe (viewer anonyme) ; un appel avec le jeton de mission reçoit 404
+(`plugin_unknown`). La skill le dit à l'agent. `TIMON_API` = `http://localhost:<port>` sans `/api`
+(`dist/api-url.js`). **Pas encore vérifié en vrai** : voir recette R5.
+
 ---
 
 ## 7. Exécution autonome (décidé 2026-11-24)
@@ -287,6 +312,32 @@ la raison « à relancer sur Opus », sans bricoler.
   - **Instance de dev : PAS créée** (voir D1). `scripts/dev-instance.sh` (non livré) la prépare.
 - **Restes pour la phase 2** : lancer `test/entry.test.mjs` ; appliquer D3 (mécanisme du tag feature) ;
   créer l'instance de dev si la mission le peut (D1) ; ajouter `events:subscribe`, `kanban:read`, `skills:write`.
+  → Tous faits en phase 2 sauf l'instance de dev (toujours D1).
+- **Phase 2 (faite, 2026-11-24, branche `timon/task/a816bacf-…`, commit de code `546ed78` + ce commit de doc)** :
+  - Garde-fou : phase 1 (`451eaea`, `c60fa0b`) bien dans `main` au départ.
+  - `lib/rules.js` : moteur pur `titleToTags(title, agentName)` (+ `projectFromTitle`, `agentFromName`).
+  - `migrations/002-auto-tagging.sql` : `seen_missions` (missions vues démarrer, propriétaire, fin) et
+    `task_missions` (paires tâche → mission déjà héritées).
+  - `lib/store.js` : helpers de tags communs missions/tâches (`taggings`), `ensureTag` (réutilise un tag du même
+    nom, toute casse), `applyMissionRules` / `applyTaskRules`, `setMissionFeature`, `recordMissionStart`,
+    `markMissionEnded`, `openMission`, `inheritTaskTags`.
+  - `lib/auto.js` : gestionnaires `mission_started`, `mission_title_changed`, `mission_complete`, `task_created`,
+    `task_updated` ; écho du plugin ignoré ; erreurs journalisées, jamais levées.
+  - `lib/skill.js` : skill `mission-tags-feature` écrite à chaque chargement (`ctx.skills.put`).
+  - Routes ajoutées : `POST /missions/:id/feature`, `POST /agent/feature` (publique, D3), `GET /tasks`,
+    `PUT /tasks/:id/tags`.
+  - Manifeste : permissions + `events:subscribe`, `kanban:read`, `skills:write`, `http:public` ;
+    `routes.publicPaths: [POST /agent/feature]`. README réécrit (permissions, skill à attacher, routes).
+  - Tests : **65/65 verts** (`<Timon.app>/Contents/Resources/node/node --test "test/*.test.mjs"`), dont
+    `entry.test.mjs` (resté à lancer en phase 1). Nouveaux : `rules`, `auto`, `tasks`, `feature`. Le test
+    phase 1 « 401 sur toutes les routes » exclut désormais exactement les `publicPaths` du manifeste.
+  - `timon plugin check . --deny <nom> --deny <nom2> --deny tss` : **0 erreur**, 2 avertissements attendus
+    (`unsigned`, `npm-missing`). Il a attrapé un `TSS` dans un commentaire de `lib/rules.js` : corrigé.
+  - Vérifications 6.3 et 6.4 : faites (section 6).
+- **Restes pour la phase 3** : le widget lit `GET /missions` et `GET /tasks` ; il doit expliquer le geste
+  « attacher la skill `mission-tags-feature` » ; éditer couleur/interrupteur des règles via `PATCH /rules/:kind`.
+  Point ouvert D8 (retirer un tag automatique à la main) à trancher en phase 3 ou 4. Instance de dev toujours
+  absente (D1).
 
 ## Journal des décisions
 
@@ -320,6 +371,42 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
     (`missions:transcript`, exclu par la section 2) ; dépendre du compte développeur.
   - **À confirmer par l'utilisateur à la recette** (ajout d'une permission sensible `http:public`). Si refusé :
     retirer la route publique, le tag feature reste posable à la main.
+- **D4 — 2026-11-24, phase 2 — moteur de règles.** Projet = préfixe `[…]` entier, en tête de titre (espaces
+  initiaux tolérés), **mis en capitales** (`[acme-web]` → `ACME-WEB` : les noms de tags sont uniques sans casse,
+  autant afficher une seule forme), 48 car. max sinon ignoré. Agent = partie après le dernier point, mots séparés
+  par tout caractère non alphanumérique (`-`, `_`), chacun capitalisé et collés (`code-reviewer` → `CodeReviewer`).
+  Un tag du même nom existant (toute casse, posé à la main ou non) est **réutilisé** tel quel (couleur et kind
+  gardés) : jamais de doublon. Écarté : forcer la couleur de la règle sur un tag existant (écraserait le choix
+  de l'utilisateur). Réversible : une ligne dans `lib/rules.js`.
+- **D5 — 2026-11-24, phase 2 — sources et priorités.** `user` > `agent` > `inherited` > `rule`. Une passe de
+  règles (départ, changement de titre de la mission ; création, changement de titre ou d'agent de la tâche)
+  rend les tags `rule` exactement égaux à ce que les règles donnent : un titre qui perd son préfixe perd son tag
+  projet ; elle ne touche jamais un tag d'une autre source. Une règle désactivée n'ajoute plus rien et retire
+  ses tags à la prochaine passe de la cible concernée (pas de nettoyage global). La couleur d'une règle vaut pour
+  les tags qu'elle **crée** ensuite ; les tags existants gardent la leur (README le dit). Écarté : recolorer tous
+  les tags d'un kind (perdrait un recoloriage individuel) — la phase 3 peut ajouter « appliquer aux existants ».
+- **D6 — 2026-11-24, phase 2 — héritage tâche → mission.** Déclenché par `task_updated`/`task_created` dont
+  l'instantané porte un `mission_id` (6.3) ; **une fois par paire** (table `task_missions`), donc un tag ajouté à
+  la tâche pendant l'exécution n'est pas repoussé, mais une nouvelle mission (re-dispatch) reçoit le jeu courant.
+  Un tag déjà sur la mission en `rule` passe en `inherited` (sinon un changement de titre de la mission retirerait
+  un tag que la tâche portait). Écarté : propager en continu les changements de tags de la tâche (surprenant,
+  écrit sur une mission en cours).
+- **D7 — 2026-11-24, phase 2 — tag feature.** Une seule « case feature » par mission = les tags de kind
+  `feature` + tout ce qu'un agent a posé ; un nouvel appel la remplace (les anciens tags restent dans le compte).
+  Route utilisateur `POST /missions/:id/feature` → source `user`, gagne toujours ; route agent
+  `POST /agent/feature` → 409 `feature_set_by_user` si l'utilisateur a choisi, 409 `feature_rule_disabled` si la
+  règle feature est coupée, 404 si la mission n'est pas dans `seen_missions`, est terminée (`mission_complete`)
+  ou a démarré il y a plus de **24 h** (borne ajoutée pour une fin manquée, ex. redémarrage du daemon). Sa
+  réponse ne contient que `{ mission_id, feature }` (rien du compte). La skill est réécrite à chaque chargement
+  sans lecture préalable : `skills:read` n'est pas demandé. Exemples de la skill neutres (pas ceux de la section 3).
+- **D8 — 2026-11-24, phase 2 — point ouvert : retirer un tag automatique à la main.** `PUT /missions/:id/tags`
+  (phase 1) ne remplace que les tags `user` : l'utilisateur ne peut pas retirer un tag `rule`/`agent`/`inherited`.
+  Pas tranché ici (hors périmètre de la phase 2, touche l'UX du popover). Options pour la phase 3/4 : (a) `PUT`
+  remplace tout le jeu et une règle ne repose pas un tag retiré (il faudrait mémoriser les retraits) ;
+  (b) bouton « retirer » qui supprime la ligne, sachant qu'une passe de règles suivante peut la remettre.
+- **D9 — 2026-11-24, phase 2 — exemples de référence dans les tests.** Les titres de la section 3 sont repris
+  tels quels dans `test/rules.test.mjs` et `test/feature.test.mjs` (demandé par la section 3) avec des agents
+  fictifs `acme-*.coder` (section 10). Les tests sont hors de `files` : `--deny tss` reste propre.
 
 ## Cahier de recette
 
@@ -346,7 +433,44 @@ le prompt et le résumé d'une mission ne sortent jamais.
      la carte du second affiche toujours « 0 tags ».
 - **R2. Point à confirmer (D3)** : accepter la permission sensible `http:public` pour que les agents posent le
   tag feature eux-mêmes.
-- **R3. Point à confirmer (section 7)** : la remarque illisible sur la règle « agent ».
+- **R3. Point à confirmer (section 7)** : la remarque illisible sur la règle « agent ». Règle appliquée en
+  phase 2 : partie après le dernier point, en CamelCase (`acme-web.coder` → `Coder`,
+  `acme.code-reviewer` → `CodeReviewer`). Dire si la remarque visait autre chose.
+
+### Phase 2 — ce que les tests automatiques prouvent déjà (pas à refaire à la main)
+Les deux exemples de la section 3 (tags projet bleu, agent vert, feature rose posé par la route agent) ; pas de
+préfixe → pas de tag projet sans erreur ; préfixe en minuscules mis en capitales ; changement de titre qui
+déplace ou retire le tag projet ; tag manuel jamais écrasé ni retiré par une règle (même nom en autre casse
+réutilisé, couleur gardée) ; règle désactivée / couleur modifiée ; écho du plugin ignoré ; sous-mission
+(`origin` agent) taggée chez son propriétaire ; événements écrits dans le compte du propriétaire seulement ;
+tags d'une tâche (règles + manuels) passés à sa mission, une fois par paire, et de nouveau à un re-dispatch ;
+`GET /tasks` sans description ni commentaires, filtres tag/texte, isolation A/B, 404/400/401 ; route agent :
+un seul tag feature, 404 mission inconnue / terminée / > 24 h, 409 choix utilisateur ou règle coupée, 400 entrée
+invalide, réponse sans données du compte ; `apply(ctx)` branche routes, événements et skill, et survit à une
+skill impossible à écrire.
+
+### Phase 2 — à vérifier à la main (instance de dev de R1, pas la Timon principale)
+Prérequis : R1 fait (instance sur le port 3110, plugin installé, compte créé). Les réponses JSON se lisent dans
+le navigateur connecté à l'instance de dev, à l'adresse indiquée (le navigateur porte la session).
+- **R4. Permissions sensibles à l'installation.** À l'étape R1.4, la fiche d'installation liste `skills:write`
+  et `http:public` comme sensibles → les accepter (c'est R2). `TIMON_HOME=~/.timon-dev/mission-tags timon plugin list`
+  → `mission-tags` `active`.
+- **R5. Tags automatiques d'une mission + tag feature de l'agent (le vrai test de D3).**
+  1. Dans l'app de dev, créer un agent `acme-web.coder` (n'importe quel backend), puis dans **Agents** lui
+     attacher la skill `mission-tags-feature` → la skill apparaît dans la liste des skills (installée par le plugin).
+  2. Lui lancer une mission dont le titre commence par `[ACME-WEB]` (ex. « [ACME-WEB] Add a contact form »,
+     renommer la conversation si le titre généré n'a pas le préfixe).
+  3. Ouvrir `http://127.0.0.1:3110/api/plugins/mission-tags/missions` → la mission porte `ACME-WEB`
+     (`#3b82f6`, `source: rule`), `Coder` (`#22c55e`, `rule`) et, après la première réponse de l'agent, un tag de
+     kind `feature` (`#ec4899`, `source: agent`) de ~3 mots.
+  4. Si le tag feature manque : regarder dans la conversation la commande `curl` de l'agent et sa réponse
+     (404 = mission non vue par le plugin ; 404 `plugin_unknown` = l'agent a envoyé un en-tête `Authorization`).
+- **R6. Héritage tâche → mission.** Créer une tâche Kanban « [ACME-API] Demo task » assignée à `acme-web.coder`.
+  1. `http://127.0.0.1:3110/api/plugins/mission-tags/tasks` → la tâche porte `ACME-API` et `Coder`.
+  2. Quand le dispatcher l'a lancée (statut IN_PROGRESS), `…/missions` → sa mission porte `ACME-API` et `Coder`
+     en `source: inherited`.
+- **R7. Deux comptes.** Avec le second compte de R1.6, refaire R5.2 : ses tags n'apparaissent pas dans
+  `…/missions` du premier compte, et inversement.
 
 ## Brief d'une tâche de phase
 
