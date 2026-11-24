@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
 import { createStore } from '../lib/store.js'
 import { createHandlers } from '../lib/routes.js'
+import { createAutoTagger } from '../lib/auto.js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -66,6 +67,46 @@ export function createMissions(all, currentUser) {
   }
 }
 
+/** `ctx.kanban` stand-in, bounded by the caller like `createMissions`. */
+export function createKanban(all, currentUser) {
+  const mine = () => all.filter((t) => t.owner_user_id === currentUser()?.id)
+  return {
+    get(id) {
+      return mine().find((t) => t.id === id)
+    },
+    list(opts = {}) {
+      return mine().slice(0, opts.limit ?? 500)
+    },
+  }
+}
+
+/**
+ * `ctx.events` stand-in. `emit(who, kind, ev)` runs the handlers one at a
+ * time inside `who`'s identity (undefined = outside any identity, like the
+ * `mission_complete` signal), the way the daemon's hubs deliver them.
+ */
+export function createEvents(setCurrent) {
+  const handlers = new Map()
+  return {
+    handlers,
+    on(kind, handler) {
+      if (!handlers.has(kind)) handlers.set(kind, [])
+      handlers.get(kind).push(handler)
+      return () => handlers.set(kind, handlers.get(kind).filter((h) => h !== handler))
+    },
+    async emit(who, kind, ev) {
+      for (const handler of handlers.get(kind) ?? []) {
+        setCurrent(who)
+        try {
+          await handler(ev)
+        } finally {
+          setCurrent(undefined)
+        }
+      }
+    },
+  }
+}
+
 /** Minimal Express-like router: records handlers, dispatches with path params. */
 export function createRouter() {
   const routes = []
@@ -114,16 +155,24 @@ export const BOB = { id: 'user-bob', email: 'bob@example.test', name: 'Bob' }
  * A plugin instance over one database, and a `call(user, method, url, body)`
  * that sets the caller for the duration of the request.
  */
-export function setup({ missions: missionRows = [], now } = {}) {
+export const PLUGIN_ID = 'mission-tags'
+
+export function setup({ missions: missionRows = [], tasks: taskRows = [], now } = {}) {
   const sql = createSql()
   let current
   const user = () => current
   const missions = createMissions(missionRows, user)
+  const kanban = createKanban(taskRows, user)
   let id = 0
-  const store = createStore(sql, { now: now ?? (() => 1_700_000_000_000 + id), newId: () => `id-${++id}` })
+  const clock = { at: null }
+  const time = now ?? (() => clock.at ?? 1_700_000_000_000 + id)
+  const store = createStore(sql, { now: time, newId: () => `id-${++id}` })
   const errors = []
+  const log = { error: (...a) => errors.push(a) }
   const router = createRouter()
-  createHandlers({ store, user, missions, log: { error: (...a) => errors.push(a) } }).mount(router)
+  createHandlers({ store, user, missions, kanban, log, now: time }).mount(router)
+  const events = createEvents((who) => (current = who))
+  createAutoTagger({ store, user, missions, pluginId: PLUGIN_ID, log }).register(events)
   async function call(who, method, url, body) {
     current = who
     try {
@@ -132,7 +181,11 @@ export function setup({ missions: missionRows = [], now } = {}) {
       current = undefined
     }
   }
-  return { sql, store, missions, router, call, errors }
+  /** Names of a mission's tags with their source, sorted: `['Coder:rule', …]`. */
+  const missionTagNames = (who, missionId) =>
+    store.missionTags(who.id, missionId).map((t) => `${t.name}:${t.source}`).sort()
+  const taskTagNames = (who, taskId) => store.taskTags(who.id, taskId).map((t) => `${t.name}:${t.source}`).sort()
+  return { sql, store, missions, kanban, router, call, errors, events, emit: events.emit, clock, missionTagNames, taskTagNames }
 }
 
 /** Fixture missions with fictitious agents (never real names). */
