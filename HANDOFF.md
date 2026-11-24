@@ -394,6 +394,20 @@ la raison « à relancer sur Opus », sans bricoler.
 - **Restes pour la phase 6** : `fr.json` à re-vérifier, README (permissions, skill), pré-ship check, recette finale,
   `timon notify report`. Le widget ne se rafraîchit toujours pas seul après un changement fait depuis le chat.
 
+- **Phase 6 (faite, 2026-11-24, branche `timon/task/22357cff-…`, commit de code + commit de doc)** :
+  - Garde-fou : phase 5 (`44600d5`) bien dans `main` au départ.
+  - `locales/fr.json` : 70 clés = celles de `en.json` (vérifié) ; nouveau test « fr traduit toute clé de en ».
+  - README : section « Install » (`npm pack`, `timon plugin add`, premier lancement, disable/enable).
+  - Pré-ship : `timon plugin check . --deny tss --deny <nom>` → seuls `unsigned` et `npm-missing` (attendus,
+    erreurs sous `--strict` uniquement) ; grep des motifs de chemins/identités sur `lib/ migrations/ README.md
+    package.json` : rien. Archive de test construite à la main (`tar` des 13 fichiers de `files`, sans npm)
+    et revérifiée : mêmes 2 avertissements.
+  - Tests : **85/85 verts**.
+  - **NON fait** (D14) : installation du `.tgz` sur une instance vierge, disable/enable en vrai, rendu réel.
+    Les comptes de l'instance de dev n'existent pas : ils se créent à la recette R1.
+- **Reste après la phase 6** : tout ce qui est « à vérifier à la main » du cahier de recette ; le widget ne se
+  rafraîchit pas seul après un changement fait depuis le chat (bouton « Actualiser »).
+
 ## Journal des décisions
 
 Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives écartées, justification.
@@ -498,6 +512,13 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
   « voir les archives ». Réordonner = flèches ↑ ↓ + une route `PUT /views/order` atomique (écarté : glisser-déposer,
   invérifiable sans navigateur ; écarté : `PATCH position` un par un, états intermédiaires en doublon). Suppression
   confirmée par `window.confirm`. Pas de vue « par défaut » appliquée au chargement (surprenant, réversible plus tard).
+
+- **D14 — 2026-11-24, phase 6 — pas d'instance vierge, pas de comptes créés.** Même blocage que D1 (daemon qui ne
+  s'arrête pas interdit à une mission non surveillée, licence = geste de l'utilisateur, `~/.timon-dev` hors des
+  droits). Le pré-ship a donc été fait sur le dossier et sur une archive assemblée à la main ; l'installation
+  réelle, disable/enable et le rendu sont des étapes de la recette (R1, R25-R28). Aucun identifiant ni mot de
+  passe n'a été inventé : l'utilisateur choisit les siens à R1.3. Écarté : écrire des comptes fictifs dans le
+  dépôt (donnée de sécurité sans objet, et paquet sans identité).
 
 ## Cahier de recette
 
@@ -629,6 +650,29 @@ Prérequis : R1 fait, quelques missions taguées (R5, R16).
   supprime sans toucher aux tags ni aux missions. Supprimer un tag utilisé par une vue, puis l'appliquer : pas d'erreur.
 - **R24. Clavier et 240 px.** Tab parcourt les boutons de la vue, Entrée active ; en colonne étroite les boutons
   passent à la ligne sans déborder ; thèmes clair et sombre lisibles ; interface en français.
+
+### Phase 6 — recette finale (à lire en premier)
+**Ce que les tests automatiques prouvent déjà** : 85 tests (stockage, routes, isolation entre comptes, règles,
+événements, héritage, tag feature de l'agent, exclusions D8, vues, chargement du client avec doublures, `fr.json`
+complet, build à jour) et `timon plugin check` sans erreur autre que « non signé » / « npm absent ».
+**Ce qu'aucun test ne prouve** : le rendu dans Timon, l'installation réelle, la vraie route de l'agent (R5).
+
+- **R25. Installer l'archive sur une instance vierge.** Dans le dossier du plugin : `npm pack` (génère le `.tgz`),
+  puis après R1.1-R1.3 : `TIMON_HOME=~/.timon-dev/mission-tags timon plugin add ./timon-plugin-mission-tags-0.1.0.tgz`
+  → la fiche liste `skills:write` et `http:public` comme sensibles ; `timon plugin list` → `active`. Ouvrir le cockpit,
+  ajouter « Mission tags » → le widget s'affiche, Réglages explique la skill à attacher.
+- **R26. Disable / enable.** `TIMON_HOME=~/.timon-dev/mission-tags timon plugin disable mission-tags` → widget et
+  boutons du chat disparaissent sans redémarrer ; `… enable mission-tags` → ils reviennent, tags et vues intacts.
+- **R27. Français.** Interface en français : aucun texte anglais dans le widget, les boutons et le panneau de tag.
+- **R28. Installer sur la Timon principale (seulement si R1-R26 vous satisfont).** Sans licence « développeur », il
+  faut une archive **signée** par le distributeur (voir /plugins/publishing) ; un paquet non signé ne se charge que
+  si `developer.unsignedPlugins` est ouvert dans la config. Puis `timon plugin add <archive>` et accepter les deux
+  permissions sensibles. Rien de cela n'a été fait par les missions.
+- **Comptes de l'instance de dev** : aucun n'a été créé (D14). À R1.3 vous créez le premier compte dans l'app
+  sur `http://127.0.0.1:3110` avec l'identifiant et le mot de passe de votre choix ; pour R1.6 un second compte du
+  même écran, avec le rôle `plugin:mission-tags`. Notez-les ici si vous voulez les retrouver.
+- **Décisions à valider** : D3 (permission `http:public`, R2), la règle « agent » (R3), D8, D13, et la limite
+  principale : la liste native de gauche reste en vrac.
 
 ## Brief d'une tâche de phase
 

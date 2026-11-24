@@ -111,6 +111,26 @@ Without a tag or archive filter, `GET /missions` reads the most recent missions 
 A rule's colour applies to the tags it creates from then on; a tag that already exists keeps its own
 colour (recolour it with `PATCH /tags/:id`).
 
+## Install
+
+```bash
+npm pack                              # builds timon-plugin-mission-tags-<version>.tgz
+timon plugin add ./timon-plugin-mission-tags-<version>.tgz
+timon plugin list                     # mission-tags must be `active`
+```
+
+An unsigned package only loads where `developer.unsignedPlugins` is on in the operator's
+`timon.config.json`; a signed one (from the distributor) loads anywhere. The install sheet lists the
+two sensitive permissions (`skills:write`, `http:public`) for the operator to accept.
+
+First run: add **Mission tags** to the cockpit. The widget works at once; its **Settings** panel shows
+the colour and switch of the three automatic tags and how to attach the `mission-tags-feature` skill to
+the agents that should tag their own work. `timon plugin disable mission-tags` and
+`timon plugin enable mission-tags` remove and bring back the widget and the chat buttons without a
+restart; your tags, archives and views stay in the plugin's own database.
+
+Languages: English by default, French in `locales/fr.json`; the interface follows Timon's language.
+
 ## Development
 
 Tests run on Node's own test runner and SQLite, no dependency install:

@@ -40,6 +40,13 @@ test('fr.json has no key en.json lacks, and every key the client reads exists in
   }
 })
 
+// Phase 6 (2026-11-24): the French file must be COMPLETE, not just free of extra keys,
+// so a French user never sees an English fallback string.
+test('fr.json translates every key of en.json', () => {
+  const fr = new Set(flatten(json('locales/fr.json')))
+  for (const key of flatten(json('locales/en.json'))) assert.ok(fr.has(key), `missing fr key ${key}`)
+})
+
 test('manifest keeps the widget slot', () => {
   const pkg = json('package.json')
   assert.deepEqual(pkg.timon.client.slots, ['cockpit.widget', 'chat.message.action'])
