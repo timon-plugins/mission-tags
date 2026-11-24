@@ -1,0 +1,62 @@
+{
+  "widget": {
+    "title": "Tags de missions",
+    "description": "Filtrez vos missions et tâches Kanban par tags colorés, cherchez-les et ouvrez-en une.",
+    "loading": "Chargement…",
+    "refresh": "Actualiser",
+    "settings": "Réglages"
+  },
+  "tabs": {
+    "label": "Liste",
+    "missions": "Missions",
+    "tasks": "Tâches"
+  },
+  "filter": {
+    "search": "Rechercher",
+    "searchPlaceholder": "Titre, agent ou tag",
+    "tags": "Filtrer par tag",
+    "matchAll": "Tous les tags",
+    "matchAny": "Un des tags",
+    "matchLabel": "Combiner les tags choisis",
+    "clear": "Effacer les filtres",
+    "archives": "Voir les archives",
+    "noTags": "Aucun tag pour l’instant. Ils apparaissent dès qu’une mission ou une tâche est taguée."
+  },
+  "list": {
+    "count": "{count, plural, =0 {Rien à afficher} one {# élément} other {# éléments}}",
+    "empty": "Rien ne correspond à ces filtres.",
+    "emptyAll": "Rien ici pour l’instant.",
+    "untitled": "Sans titre",
+    "archived": "Archivée",
+    "open": "Ouvrir {title}",
+    "truncated": "Seuls les éléments les plus récents sont listés. Choisissez un tag pour atteindre les plus anciens.",
+    "noAgent": "Aucun agent"
+  },
+  "tag": {
+    "selected": "{name}, sélectionné"
+  },
+  "rules": {
+    "title": "Tags automatiques",
+    "intro": "Une couleur vaut pour les tags créés à partir de maintenant. Les tags existants gardent la leur.",
+    "color": "Couleur des tags {kind}",
+    "toggle": "Créer les tags {kind} automatiquement",
+    "kind": {
+      "project": "Projet",
+      "agent": "Agent",
+      "feature": "Fonctionnalité"
+    },
+    "help": {
+      "project": "D’après le [PRÉFIXE] du titre",
+      "agent": "Nom après le dernier point",
+      "feature": "Trois mots, posés par l’agent"
+    }
+  },
+  "setup": {
+    "title": "Laisser les agents poser le tag fonctionnalité",
+    "body": "Ouvrez l’agent dans Agents, attachez la skill {skill}, puis enregistrez. Timon ne l’attache jamais à votre place. L’agent tague alors chaque nouvelle mission avec un résumé en trois mots."
+  },
+  "errors": {
+    "generic": "Une erreur est survenue. Réessayez.",
+    "unavailable": "Les tags de missions sont indisponibles."
+  }
+}

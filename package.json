@@ -18,7 +18,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test \"test/*.test.mjs\""
+    "build": "node scripts/build.mjs",
+    "test":"node --test \"test/*.test.mjs\""
   },
   "timon": {
     "id": "mission-tags",

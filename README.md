@@ -2,8 +2,22 @@
 
 Coloured tags, archiving, filters and saved views for your Timon missions and Kanban tasks.
 
-> Status: early version. The host routes, the storage and the automatic tags are in place; the full
-> widget and the buttons under chat messages come next.
+> Status: early version. The host routes, the storage, the automatic tags and the cockpit widget are in
+> place; the buttons under chat messages and saved views in the widget come next.
+
+## The widget
+
+Add **Mission tags** to the cockpit (or a chat column, 240 px and up). It lists your missions and, in a
+second tab, your Kanban tasks, newest first.
+
+- Click a coloured tag to filter; several tags combine with **All tags** or **Any tag**. A search box
+  matches the title, the agent and the tag names. Archived missions are hidden until you switch on
+  **Show archives**.
+- Click a row to open the mission (a task opens the mission it launched, or the Kanban board).
+- **Settings** edits the colour and on/off switch of the three automatic tags and explains how to
+  attach the `mission-tags-feature` skill to an agent.
+
+Timon's own mission list on the left cannot be filtered by a plugin: archiving only hides a mission here.
 
 ## What it does
 
@@ -89,6 +103,10 @@ Tests run on Node's own test runner and SQLite, no dependency install:
 ```bash
 node --test "test/*.test.mjs"
 ```
+
+The browser half is written in `src/` (+ `locales/`) and built into `lib/client.js`, the only file Timon
+serves. After editing either, run `node scripts/build.mjs`; a test fails when `lib/client.js` is stale.
+Translations: `locales/en.json` is complete, `locales/fr.json` follows it.
 
 `scripts/dev-instance.sh` prepares and runs a separate Timon instance (its own data folder and port)
 to install the plugin without touching the main one.
