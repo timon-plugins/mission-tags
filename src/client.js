@@ -177,6 +177,198 @@ function Settings({ rules, onChange }) {
   )
 }
 
+const TAG_ICON = h(
+  'svg',
+  { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+  h('path', { d: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z' }),
+  h('circle', { cx: 7.5, cy: 7.5, r: 1.5 }),
+)
+const ARCHIVE_ICON = h(
+  'svg',
+  { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
+  h('rect', { x: 2, y: 3, width: 20, height: 5, rx: 1 }),
+  h('path', { d: 'M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4' }),
+)
+
+/**
+ * One state per mission ({archived, tags}) shared by every chat button of that mission.
+ * Read once through GET /missions/:id, then patched in place by the writes below.
+ */
+function createMissionStates(call) {
+  const states = new Map()
+  const entry = (id) => {
+    let e = states.get(id)
+    if (!e) {
+      e = { value: null, listeners: new Set(), loading: false }
+      states.set(id, e)
+    }
+    return e
+  }
+  const set = (id, patch) => {
+    const e = entry(id)
+    e.value = { ...(e.value ?? { archived: false, tags: [] }), ...patch }
+    e.listeners.forEach((fn) => fn(e.value))
+  }
+  return {
+    get: (id) => entry(id).value,
+    subscribe(id, fn) {
+      const e = entry(id)
+      e.listeners.add(fn)
+      return () => e.listeners.delete(fn)
+    },
+    async refresh(id) {
+      const e = entry(id)
+      if (e.loading) return
+      e.loading = true
+      try {
+        const body = await call(`missions/${id}`)
+        set(id, { archived: !!body?.archived, tags: Array.isArray(body?.tags) ? body.tags : [] })
+      } finally {
+        e.loading = false
+      }
+    },
+    async setTags(id, tagIds) {
+      const body = await call(`missions/${id}/tags`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tagIds }),
+      })
+      set(id, { tags: Array.isArray(body?.tags) ? body.tags : [] })
+    },
+    async setArchived(id, archived) {
+      await call(`missions/${id}/archive`, { method: archived ? 'POST' : 'DELETE' })
+      set(id, { archived })
+    },
+  }
+}
+
+function useMissionState(states, missionId) {
+  const [value, setValue] = React.useState(() => states.get(missionId))
+  const [failed, setFailed] = React.useState(false)
+  React.useEffect(() => {
+    setValue(states.get(missionId))
+    const off = states.subscribe(missionId, setValue)
+    if (!states.get(missionId)) states.refresh(missionId).catch(() => setFailed(true))
+    return off
+  }, [states, missionId])
+  return { value, failed }
+}
+
+function TagControl({ states, call, missionId }) {
+  const { value } = useMissionState(states, missionId)
+  const [open, setOpen] = React.useState(false)
+  const [all, setAll] = React.useState([])
+  const [name, setName] = React.useState('')
+  const [color, setColor] = React.useState(DEFAULT_NEW_COLOR)
+  const [error, setError] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const anchor = React.useRef(null)
+
+  const loadTags = () =>
+    call('tags')
+      .then((b) => setAll(Array.isArray(b?.tags) ? b.tags : []))
+      .catch(() => setError(t('errors.unavailable')))
+
+  React.useEffect(() => {
+    if (open) loadTags()
+  }, [open])
+
+  const current = (value?.tags ?? []).map((x) => x.id)
+  const run = async (fn) => {
+    setBusy(true)
+    setError('')
+    try {
+      await fn()
+    } catch {
+      setError(t('errors.unavailable'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const toggle = (id) => run(() => states.setTags(missionId, toggleId(current, id)))
+  const create = (e) => {
+    e.preventDefault()
+    const v = validNewTag(name, all)
+    if (v.error) return setError(t(`chat.error.${v.error}`))
+    run(async () => {
+      let tag
+      try {
+        const body = await call('tags', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ name: v.name, color }),
+        })
+        tag = body?.tag
+      } catch (err) {
+        if (String(err?.message) === '409') {
+          setError(t('chat.error.exists'))
+          return
+        }
+        throw err
+      }
+      setName('')
+      if (tag) {
+        setAll((cur) => [...cur, tag])
+        await states.setTags(missionId, [...current, tag.id])
+      }
+    })
+  }
+
+  return h(
+    React.Fragment,
+    null,
+    h('span', { ref: anchor, style: { display: 'inline-flex' } }, h(MessageActionButton, { label: t('chat.tag'), pressed: open, active: current.length > 0, onClick: () => setOpen((v) => !v) }, TAG_ICON)),
+    h(
+      AnchoredPopover,
+      { open, onClose: () => setOpen(false), anchorRef: anchor, placement: 'below', label: t('chat.tagTitle'), width: 280, sheet: true },
+      h(
+        'div',
+        { style: { ...S.root, padding: 10 } },
+        all.length
+          ? h(
+              'div',
+              { style: S.list },
+              sortTags(all, 'missions').map((tag) =>
+                h(
+                  'label',
+                  { key: tag.id, style: { ...S.row, flexWrap: 'nowrap' } },
+                  h('input', { type: 'checkbox', checked: current.includes(tag.id), disabled: busy, onChange: () => toggle(tag.id) }),
+                  h(Pill, { tag }),
+                ),
+              ),
+            )
+          : h('span', { style: S.small }, t('chat.noTags')),
+        h(
+          'form',
+          { style: { ...S.row, borderTop: BORDER, paddingTop: 8 }, onSubmit: create },
+          h('input', { style: S.input, value: name, maxLength: 120, placeholder: t('chat.newName'), 'aria-label': t('chat.newName'), onChange: (e) => setName(e.target.value) }),
+          h('input', { type: 'color', value: color, 'aria-label': t('chat.newColor'), onChange: (e) => setColor(e.target.value) }),
+          h('button', { type: 'submit', style: S.button, disabled: busy }, t('chat.create')),
+        ),
+        error ? h('div', { role: 'alert', style: S.small }, error) : null,
+      ),
+    ),
+  )
+}
+
+function ArchiveControl({ states, call, missionId }) {
+  const { value } = useMissionState(states, missionId)
+  const [busy, setBusy] = React.useState(false)
+  const archived = !!value?.archived
+  const onClick = async () => {
+    if (busy) return
+    setBusy(true)
+    try {
+      await states.setArchived(missionId, !archived)
+    } catch {
+      // The state stays as it was: the button simply did not flip.
+    } finally {
+      setBusy(false)
+    }
+  }
+  return h(MessageActionButton, { label: archived ? t('chat.unarchive') : t('chat.archive'), pressed: archived, active: archived, onClick }, ARCHIVE_ICON)
+}
+
 /** @param {any} ctx  Timon ClientContext */
 export function apply(ctx) {
   async function call(path, init) {

@@ -367,7 +367,12 @@ la raison « à relancer sur Opus », sans bricoler.
   - Boutons **Tag** (popover : cases, création + couleur) et **Archiver / Désarchiver** sous les messages de
     l'agent uniquement ; route `GET /missions/:id` ; `src/client.js`, `src/logic.js` (`validNewTag`),
     `locales/{en,fr}.json` (`chat.*`), manifeste (`chat.message.action`), README. `lib/client.js` rebâti.
-  - Tests : **80/80 verts**. `timon plugin check . --deny tss` : 0 erreur, 2 avertissements attendus.
+  - Itération 2 (revue : `createMissionStates`, `TagControl`, `ArchiveControl` étaient appelés sans être définis → `ReferenceError`
+  dans `activate`) : les trois sont maintenant dans `src/client.js` (état par mission via `GET /missions/:id`, popover
+  `AnchoredPopover` + création, bouton Archiver), imports inutiles retirés, `lib/client.js` rebâti.
+  `test/client-load.test.mjs` charge `lib/client.js` et `src/client.js` avec des doublures de `react` / `@timon/*`, appelle
+  `apply(ctx)` et vérifie `cockpit.widget` + 2 × `chat.message.action` ; échoue sur `d96a580`, passe ensuite. À garder.
+- Tests : **82/82 verts** (80 avant l'itération 2). `timon plugin check . --deny tss` : 0 erreur, 2 avertissements attendus.
   - **Non vérifié** (pas d'instance de dev, D1 ; pas de React ici) : rendu réel des boutons et du popover,
     `kind: ["widget"]` suffisant pour le slot, props exactes de `MessageActionButton` / `AnchoredPopover`
     (lues dans la doc, jamais exécutées) → recette R15-R18.
