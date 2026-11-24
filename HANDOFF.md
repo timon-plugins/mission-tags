@@ -339,6 +339,26 @@ la raison « à relancer sur Opus », sans bricoler.
   Point ouvert D8 (retirer un tag automatique à la main) à trancher en phase 3 ou 4. Instance de dev toujours
   absente (D1).
 
+- **Phase 3 (faite, 2026-11-24, branche `timon/task/ce6b2336-…`, commit de code + commit de doc)** :
+  - Garde-fou : phase 2 (`546ed78`, `c520152`) bien dans `main` au départ.
+  - Widget `cockpit.widget`, `frame: 'none'` dans un `Tile` : onglets Missions / Tâches (clavier : flèches),
+    recherche (250 ms), pastilles de tags cliquables (`aria-pressed`, triées par usage), « Tous / Un des tags »,
+    interrupteur « Voir les archives » (missions seulement), « Effacer les filtres », compteur, avertissement
+    si `window.truncated`, clic = `ctx.navigate('/chat?mission=<id>')` (tâche : sa mission, sinon `/kanban`).
+    Panneau **Réglages** : case + sélecteur de couleur des 3 règles (`PATCH /rules/:kind`) et le geste « attacher
+    la skill `mission-tags-feature` ».
+  - Source dans `src/client.js` + `src/logic.js` (pur, testé) + `locales/{en,fr}.json` ; `scripts/build.mjs`
+    (sans dépendance) les inline dans `lib/client.js`, seul fichier servi (D10). `locales/` et `src/` hors `files`.
+  - `fr.json` déjà complet pour ce qui existe (la phase 6 le re-vérifie).
+  - Tests : **74/74 verts** (`test/widget.test.mjs` : build à jour, pas d'import relatif, clés en/fr, logique
+    pure). `timon plugin check . --deny tss --deny <nom>` : 0 erreur, 2 avertissements attendus.
+  - **Non vérifié** (pas d'instance de dev, D1 ; pas de React/navigateur ici) : le rendu réel, clair/sombre,
+    colonne de 240 px, `formatRelativeTime` sur le format de date des missions, `ctx.navigate('/chat?mission=…')`
+    → à valider à la recette R8-R10. Aucune mise en page testée au pixel.
+- **Restes pour la phase 4** : D8 (retirer un tag automatique à la main) toujours ouvert ; les boutons du chat
+  réutilisent `PUT /missions/:id/tags`, `POST/DELETE /missions/:id/archive`, `POST /tags`. Les vues (phase 5)
+  s'ajouteront au widget : `GET/POST/PATCH/DELETE /views` existent déjà.
+
 ## Journal des décisions
 
 Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives écartées, justification.
@@ -408,6 +428,19 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
   tels quels dans `test/rules.test.mjs` et `test/feature.test.mjs` (demandé par la section 3) avec des agents
   fictifs `acme-*.coder` (section 10). Les tests sont hors de `files` : `--deny tss` reste propre.
 
+- **D10 — 2026-11-24, phase 3 — pas de bundler.** Timon ne sert que `lib/client.js` et l'exemple i18n utilise
+  esbuild, absent ici (et on n'installe rien). Retenu : `scripts/build.mjs` (≈40 lignes, Node seul) inline
+  `src/logic.js` et les JSON ; `lib/client.js` est commité et un test échoue s'il est périmé. Écarté : `lib/client.js`
+  écrit à la main avec les chaînes en dur (traductions non maintenables) ; ajouter esbuild en devDependency.
+- **D11 — 2026-11-24, phase 3 — choix d'interface.** Éléments natifs (`button`, `input`, `select`, checkbox
+  `role=switch`, `input type=color`) plutôt que les composants `@timon/ui` dont les props ne sont documentées qu'en
+  gros : moins de risque de rendu cassé sans instance pour l'essayer. Seuls `Tile`, `createTranslator`,
+  `formatRelativeTime` viennent de `@timon/ui`. Les réglages sont un panneau dans le widget (pas de page de
+  réglages). Couleur de règle : enregistrée à la perte de focus du sélecteur. Les tags à 0 mission (ou 0 tâche
+  dans l'onglet Tâches) ne s'affichent pas dans la barre, sauf s'ils sont sélectionnés. Les archives n'existent
+  que pour les missions : l'interrupteur disparaît dans l'onglet Tâches.
+  Pas de « appliquer la couleur aux tags existants » (D5) : le panneau le dit.
+
 ## Cahier de recette
 
 Rempli phase après phase, finalisé en phase 6. C'est ce que l'utilisateur lit à la fin.
@@ -471,6 +504,33 @@ le navigateur connecté à l'instance de dev, à l'adresse indiquée (le navigat
      en `source: inherited`.
 - **R7. Deux comptes.** Avec le second compte de R1.6, refaire R5.2 : ses tags n'apparaissent pas dans
   `…/missions` du premier compte, et inversement.
+
+### Phase 3 — ce que les tests automatiques prouvent déjà
+Le `lib/client.js` livré est bien le build de `src/` et `locales/` ; il n'importe que `react` et `@timon/*` ;
+chaque clé de traduction lue existe en anglais et `fr.json` n'a pas de clé en trop ; construction de la requête
+de liste (tags, mode, texte, archives), bascule et nettoyage de la sélection, couleur de texte lisible sur
+chaque pastille, cible du clic, tri des tags. **Le rendu n'est pas testé automatiquement.**
+
+### Phase 3 — à vérifier à la main (instance de dev de R1)
+Prérequis : R1 fait, au moins quelques missions dont une `[ACME-WEB] …` (voir R5), et `sh scripts/build.mjs`
+inutile (déjà commité).
+- **R8. Afficher le widget.** Cockpit → ajouter la carte « Mission tags » → onglet Missions listé, chaque ligne
+  avec agent, âge relatif, statut, pastilles colorées. Résultat attendu : pas d'erreur, âge lisible (si
+  l'âge manque ou est faux, c'est le format de date : à signaler).
+- **R9. Filtrer.** Cliquer `ACME-WEB` → seules ses missions restent, la pastille est cerclée. En cliquer une
+  deuxième → le choix « Tous / Un des tags » apparaît et change le résultat. Taper une partie d'un titre →
+  liste réduite. « Effacer les filtres » remet tout. Onglet Tâches : mêmes filtres, pas d'interrupteur d'archives.
+- **R10. Ouvrir.** Cliquer le titre d'une mission → la conversation s'ouvre ; d'une tâche lancée → sa mission ;
+  d'une tâche non lancée → le Kanban. Au clavier : Tab jusqu'au titre, Entrée ; flèches gauche/droite sur les onglets.
+- **R11. Archives.** (Les boutons du chat viennent en phase 4.) Archiver via
+  `POST /api/plugins/mission-tags/missions/<id>/archive` (outil de dev du navigateur ou curl avec la session) →
+  la mission disparaît du widget ; « Voir les archives » la ramène, grisée « Archivée ».
+- **R12. Couleurs des règles.** Réglages → changer la couleur de « Projet », fermer le sélecteur → lancer une
+  mission `[NEWPROJ] …` → sa pastille a la nouvelle couleur ; `ACME-WEB` garde l'ancienne. Décocher
+  « Feature » → plus de tag feature posé par les agents.
+- **R13. Largeur et thème.** Placer le widget dans une colonne du chat à 240 px : rien ne déborde, les textes
+  se replient. Tester le thème clair et le sombre : pastilles lisibles, bordures visibles.
+- **R14. Langue.** Passer l'interface en français : titres, boutons, compteur (« 1 élément » / « 3 éléments »).
 
 ## Brief d'une tâche de phase
 

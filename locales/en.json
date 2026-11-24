@@ -1,0 +1,62 @@
+{
+  "widget": {
+    "title": "Mission tags",
+    "description": "Filter your missions and Kanban tasks by coloured tags, search them and open one.",
+    "loading": "Loading…",
+    "refresh": "Refresh",
+    "settings": "Settings"
+  },
+  "tabs": {
+    "label": "List",
+    "missions": "Missions",
+    "tasks": "Tasks"
+  },
+  "filter": {
+    "search": "Search",
+    "searchPlaceholder": "Title, agent or tag",
+    "tags": "Filter by tag",
+    "matchAll": "All tags",
+    "matchAny": "Any tag",
+    "matchLabel": "Combine selected tags",
+    "clear": "Clear filters",
+    "archives": "Show archives",
+    "noTags": "No tags yet. They appear here once a mission or task is tagged."
+  },
+  "list": {
+    "count": "{count, plural, =0 {Nothing to show} one {# item} other {# items}}",
+    "empty": "Nothing matches these filters.",
+    "emptyAll": "Nothing here yet.",
+    "untitled": "Untitled",
+    "archived": "Archived",
+    "open": "Open {title}",
+    "truncated": "Only the most recent items are listed. Pick a tag to reach older ones.",
+    "noAgent": "No agent"
+  },
+  "tag": {
+    "selected": "{name}, selected"
+  },
+  "rules": {
+    "title": "Automatic tags",
+    "intro": "A colour applies to tags created from now on. Existing tags keep theirs.",
+    "color": "Colour of {kind} tags",
+    "toggle": "Create {kind} tags automatically",
+    "kind": {
+      "project": "Project",
+      "agent": "Agent",
+      "feature": "Feature"
+    },
+    "help": {
+      "project": "From the [PREFIX] of the title",
+      "agent": "Name after the last dot",
+      "feature": "Three words, set by the agent"
+    }
+  },
+  "setup": {
+    "title": "Let agents set the feature tag",
+    "body": "Open the agent in Agents, attach the skill {skill}, then save. Timon never attaches it for you. The agent then tags each new mission with a three-word summary."
+  },
+  "errors": {
+    "generic": "Something went wrong. Try again.",
+    "unavailable": "Mission tags is unavailable."
+  }
+}
