@@ -532,20 +532,23 @@ Rempli phase après phase, finalisé en phase 6. C'est ce que l'utilisateur lit 
 
 ### ⚠ Prérequis constatés à la première tentative de recette (2026-11-24, orchestrateur)
 
-1. **Licence payante obligatoire.** Sur une Timon sans licence (édition gratuite, `licence=unlicensed:missing`
-   au démarrage), le daemon ignore tout plugin non signé, **même avec `developer.unsignedPlugins: true`**.
-   Log constaté : `[plugins] mission-tags ignored (unsigned): SIGNATURE absent`. Le message de
-   `timon plugin add` (« `developer.unsignedPlugins` is false ») est trompeur : la vraie cause est la licence.
-   Sans licence : **aucune étape R1-R28 n'est faisable**. Deux voies : activer une licence payante sur
-   l'instance de dev (R1.2), ou faire signer le package par l'éditeur de Timon (voir /plugins/publishing).
-   La version gratuite ne permet de toute façon qu'un compte : R1.6 et R7 exigent une licence pro.
+1. **Licence : seulement en Timon 0.1.7.** En **0.1.9** (version de la recette réelle du 2026-11-24), le plugin
+   non signé se charge **sans licence** dès que `developer.unsignedPlugins: true` est dans la config de
+   l'instance de dev : log `[plugins] mission-tags@0.1.0 actif`. En 0.1.7 seulement, une Timon sans licence
+   (`licence=unlicensed:missing`) ignorait tout plugin non signé (`[plugins] mission-tags ignored (unsigned):
+   SIGNATURE absent`) : R1.2 (licence) ne sert que sur cette version. La version gratuite ne permet qu'un
+   compte : R1.6 et R7 (deux comptes) exigent toujours une licence pro.
 2. **Ports.** La Timon principale occupe 3010 (daemon) **et 3110 (interface, `app.listen.port`)**.
    L'instance de dev utilise donc **3210 (daemon) et 3220 (interface)** ; le script refuse 3010 et 3110.
 3. **`npm` introuvable** pour `timon plugin add` : Node vient d'asdf, dont les shims ne sont pas dans le PATH
    des shells non interactifs. Préfixer : `export PATH="$HOME/.asdf/shims:$PATH"`. Les tests se lancent avec
    `node --test test/*.test.mjs` une fois ce PATH posé.
-4. **Pas d'interface web sur l'instance de dev** : son log affiche `[web-app] disabled (app.enabled = false)`.
-   Il reste à trouver comment l'afficher (sélecteur de machine de l'app desktop ?) avant R5, R8 et la suite.
+4. **Interface web de l'instance de dev : `app.enabled: true`.** Sans lui, le log affiche
+   `[web-app] disabled (app.enabled = false)` et rien ne répond sur 3220. `sh scripts/dev-instance.sh init`
+   l'écrit désormais (`"app": { "enabled": true, "listen": { … 3220 } }`) ; une config déjà créée est gardée,
+   le script avertit alors s'il n'y trouve pas `"enabled": true` (l'ajouter à la main dans `"app"`). L'interface
+   s'ouvre ensuite sur **http://127.0.0.1:3220**. La Timon de dev charge le plugin par un lien symbolique vers
+   ce dépôt : après un merge, recharger la page suffit.
 5. Toutes les commandes `timon` vers l'instance de dev demandent les deux variables :
    `TIMON_HOME=~/.timon-dev/mission-tags TIMON_API=http://127.0.0.1:3210` (`sh scripts/dev-instance.sh env`
    les affiche).
@@ -558,9 +561,9 @@ le prompt et le résumé d'une mission ne sortent jamais.
 
 ### Phase 1 — à vérifier à la main (instance de dev, pas la Timon principale)
 - **R1. Installer le plugin sur une instance de dev.** Depuis le dossier du plugin :
-  1. `sh scripts/dev-instance.sh init` → écrit `~/.timon-dev/mission-tags/timon.config.json` (daemon 3210, interface 3220,
-     `developer.unsignedPlugins: true`).
-  2. `TIMON_HOME=~/.timon-dev/mission-tags timon license activate <clé>` → licence valide sur cette instance.
+  1. `sh scripts/dev-instance.sh init` → écrit `~/.timon-dev/mission-tags/timon.config.json` (daemon 3210, interface 3220
+     activée par `app.enabled: true`, `developer.unsignedPlugins: true`).
+  2. Timon 0.1.7 seulement : `TIMON_HOME=~/.timon-dev/mission-tags timon license activate <clé>`. En 0.1.9, rien à faire.
   3. Dans un terminal dédié : `sh scripts/dev-instance.sh start` → le daemon de dev écoute sur 3210 (Ctrl-C
      l'arrête). Créer le premier compte dans l'app sur `http://127.0.0.1:3210` (identifiants au choix,
      à noter ici en phase 6).

@@ -47,12 +47,15 @@ case "$cmd" in
     mkdir -p "$DEV_HOME"
     if [ -f "$DEV_HOME/timon.config.json" ]; then
       echo "kept existing $DEV_HOME/timon.config.json"
+      # Without app.enabled the dev daemon serves no web interface ("[web-app] disabled").
+      grep -q '"enabled"[[:space:]]*:[[:space:]]*true' "$DEV_HOME/timon.config.json" ||
+        echo "warning: set \"app\": { \"enabled\": true, ... } in it, or the interface on $APP_PORT stays off" >&2
     else
-      printf '{\n  "daemon": { "listen": { "host": "127.0.0.1", "port": %s } },\n  "app": { "listen": { "host": "127.0.0.1", "port": %s } },\n  "developer": { "unsignedPlugins": true }\n}\n' "$DEV_PORT" "$APP_PORT" > "$DEV_HOME/timon.config.json"
-      echo "wrote $DEV_HOME/timon.config.json (daemon $DEV_PORT, app $APP_PORT, unsigned plugins allowed)"
+      printf '{\n  "daemon": { "listen": { "host": "127.0.0.1", "port": %s } },\n  "app": { "enabled": true, "listen": { "host": "127.0.0.1", "port": %s } },\n  "developer": { "unsignedPlugins": true }\n}\n' "$DEV_PORT" "$APP_PORT" > "$DEV_HOME/timon.config.json"
+      echo "wrote $DEV_HOME/timon.config.json (daemon $DEV_PORT, app $APP_PORT enabled, unsigned plugins allowed)"
     fi
-    echo "Unsigned plugins only load on a licensed instance (the free edition ignores them)."
-    echo "Next: a licence on this instance (TIMON_HOME=$DEV_HOME timon license activate <key>), then '$0 start'."
+    echo "Timon 0.1.9 loads this unsigned plugin without a licence when developer.unsignedPlugins is true"
+    echo "(0.1.7 needed a licence). Next: '$0 start', then open http://127.0.0.1:$APP_PORT."
     ;;
   env)
     echo "export TIMON_HOME=\"$DEV_HOME\""
