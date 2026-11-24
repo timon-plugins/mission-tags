@@ -413,6 +413,34 @@ la raison « à relancer sur Opus », sans bricoler.
   3010 et 3110) ; prérequis ajoutés en tête du cahier de recette. **Prochaine étape, décision de
   l'utilisateur** : licence payante (puis reprendre à R1.2) ou signature du package par l'éditeur de Timon.
   Tests sur `main` : 85/85.
+- **Recette réelle (2026-11-24, Timon 0.1.9, instance de dev 3210/3220)** : le plugin non signé se charge sans
+  licence (`[plugins] mission-tags@0.1.0 actif`) ; l'interface a demandé `app.enabled: true`. **Tout fonctionne** :
+  - **R5 et D3 validés en vrai** : des agents (modèle haiku) avec la skill `mission-tags-feature` ont posé leur tag
+    feature par la route publique `POST /agent/feature`.
+  - Auto-tags projet (`[PRÉFIXE]`) et agent OK ; un titre sans préfixe ne donne pas de tag projet, sans erreur.
+  - Widget et boutons du chat OK. **Retour de l'utilisateur sur l'interface** : « affreuse » — la gestion des
+    tags prend toute la place, il faut du léger ; il faut un petit « + » pour créer une vue ; le champ de
+    recherche est beaucoup trop large ; « on dirait que le CSS est cassé ». Cause : styles en ligne faits main
+    (D11, D12) au lieu des composants du kit. → tâche « Refonte UI légère » ci-dessous.
+- **Refonte UI légère (faite, 2026-11-24, branche `timon/task/d689be6d-…`, commits `c8c826c` (code),
+  `9b9057e` (script + prérequis), + ce commit de doc)** :
+  - `src/client.js` réécrit sur le kit (`Button`, `Input`, `Switch`, `Separator`, `DropdownMenu*`, `Tooltip*`,
+    `AnchoredPopover`, `confirmAction`), tokens de thème en ligne, icônes SVG 12-16 px dessinées par le plugin,
+    aucune classe Tailwind. Une petite feuille `<style id="mission-tags-styles">` (classes `mtg-*`) porte ce que
+    le style en ligne ne sait pas dire (survol, focus visible, « … » visible au survol) ; retirée au déchargement.
+    Détail des choix : D15.
+  - `src/logic.js` : `PALETTE` (8 couleurs), `normalizeHex`, `tint`, `splitOverflow`, `pillWidth`, `fitPills`.
+  - `locales/{en,fr}.json` : clés revues (palette, vues, filtre) ; clés devenues inutiles retirées des deux ;
+    fr complet. README : sections « Buttons under chat messages » et « The widget » réécrites.
+  - `scripts/dev-instance.sh init` écrit `app.enabled: true` (avertit si une config gardée ne l'a pas).
+  - Tests : **93/93 verts** (`export PATH="$HOME/.asdf/shims:$PATH"; node --test test/*.test.mjs`). Nouveaux :
+    palette, hex, teinte, débordement « +N », placement des pastilles sur 2 lignes ; `client-load` rend désormais
+    chaque composant enregistré à travers les doublures du kit (vérifié : échoue si un composant utilisé n'est
+    pas défini, passe ensuite).
+  - Commits **non signés** : le trousseau `~/.gnupg` est illisible pour la mission (« Permission denied », même
+    hors bac à sable) ; `git -c commit.gpgsign=false`. Les re-signer si besoin.
+  - `timon plugin check` non relancé : ni manifeste ni dépendance changés ; aucun nom propre ajouté au paquet.
+  - **Non vérifié** (pas de navigateur pour la mission) : le rendu réel → recette R29-R34.
 
 ## Journal des décisions
 
@@ -525,6 +553,40 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
   réelle, disable/enable et le rendu sont des étapes de la recette (R1, R25-R28). Aucun identifiant ni mot de
   passe n'a été inventé : l'utilisateur choisit les siens à R1.3. Écarté : écrire des comptes fictifs dans le
   dépôt (donnée de sécurité sans objet, et paquet sans identité).
+
+- **D15 — 2026-11-24, refonte UI (retour de recette) — interface légère sur le kit.** Remplace D11 et la partie
+  interface de D12 : la recette réelle a montré que les éléments natifs stylés à la main donnaient une interface
+  « cassée ». Choix, tous réversibles dans `src/client.js` :
+  - **Kit** : `Button` (ghost, icône 24 px) dans un `Tooltip` pour Actualiser / Réglages / Archives (le tooltip
+    reprend le nom accessible), `Input` 26 px, `Switch` pour les règles, `DropdownMenu` pour gérer une vue,
+    `AnchoredPopover` pour tout panneau, `confirmAction` (dialogue de Timon) au lieu de `window.confirm`. Onglets,
+    pastilles et chips restent des `button` natifs stylés par tokens : le kit n'a ni onglets ni chips.
+  - **Feuille de style minimale** (`mtg-*`, injectée une fois, retirée au déchargement) : seul moyen d'avoir survol,
+    focus visible et le « … » qui n'apparaît qu'au survol/focus sans classe Tailwind arbitraire. Sur écran tactile
+    (`hover: none`) le « … » reste visible. Écarté : tout en `onMouseEnter` (pas de focus clavier, plus de code).
+  - **Vues** : chip « Tout » (= aucun filtre, remplace « Effacer les filtres ») puis les vues, puis « + ». Le « + »
+    ouvre un popover à un champ, Entrée enregistre. « Renommer… » rouvre ce même popover ancré sur la chip.
+    Monter/descendre deviennent « Déplacer à gauche/droite » (les chips sont en ligne). Une vue n'est marquée
+    active que si « Tout » ne l'est pas (une vue vide égale « Tout »).
+  - **Recherche** : sur la ligne des onglets (avec l'icône archives), base 90 px, min 72 px ; à 240 px elle passe
+    sous les onglets (la ligne wrap) mais garde 26 px de haut. Échap vide le champ, une croix aussi.
+  - **Filtre par tags** : pastilles 18 px / 11 px, point de couleur + nom sur fond teinté (`rgba` 13 %, 30 % et
+    liseré quand choisie) ; le nombre qui tient sur 2 lignes est calculé (`fitPills`) d'après la largeur mesurée
+    (`ResizeObserver`) et une largeur estimée par caractère ; le reste derrière « +N », qui ouvre la liste
+    complète (cliquable). « +N » est mis en évidence si un tag caché est choisi. Toggle « Tags : tous / un des »
+    en texte souligné pointillé, seulement à partir de 2 tags choisis. Écarté : mesurer chaque pastille dans le
+    DOM (deux rendus, saut visuel) ; l'estimation peut laisser un peu de place libre, jamais une 3ᵉ ligne
+    sauf pastille plus large que la barre (bornée à 140 px).
+  - **Palette** : 8 couleurs (bleu, vert, rose = défauts des règles ; indigo = défaut d'un nouveau tag ; ambre,
+    rouge, sarcelle, ardoise). Réglages : palette + champ hex facultatif (Entrée ou perte de focus, `#abc` accepté).
+    Panneau Tag du chat : la palette seule, dans un mini panneau sous le champ (pas un 2ᵉ popover empilé, qui se
+    fermerait avec le premier au clic extérieur).
+  - **Lignes** : un seul bouton par ligne (toute la ligne ouvre la mission), titre tronqué, méta grise
+    « agent · âge · statut », 3 pastilles 16 px puis « +N » (nom des autres en infobulle).
+  - **Panneau Tag** : 240 px, une ligne par tag (point, nom, coche, `aria-pressed`) ; un seul champ « Nouveau tag… »
+    avec sa pastille de couleur ; Entrée crée et coche. Plus de bouton « Ajouter ».
+  - `handle ?? poignee` rendu dans les actions de la `Tile` (API 17 / avant). `apiVersion` reste 15 : `handle` est
+    simplement absent sur une Timon plus ancienne.
 
 ## Cahier de recette
 
@@ -702,6 +764,45 @@ complet, build à jour) et `timon plugin check` sans erreur autre que « non sig
   même écran, avec le rôle `plugin:mission-tags`. Notez-les ici si vous voulez les retrouver.
 - **Décisions à valider** : D3 (permission `http:public`, R2), la règle « agent » (R3), D8, D13, et la limite
   principale : la liste native de gauche reste en vrac.
+
+### Refonte UI légère — à vérifier à la main (remplace la partie « interface » de R9, R12, R17, R21-R24)
+**Ce que les tests prouvent déjà** : le build est à jour ; le widget, ses popovers et les deux boutons du chat se
+rendent sans erreur à travers les doublures du kit ; palette, saisie hex, teinte, « +N » et placement des
+pastilles sur deux lignes ; fr complet. **Le rendu réel n'est pas testé.**
+
+Prérequis : instance de dev démarrée (`sh scripts/dev-instance.sh start`, interface sur http://127.0.0.1:3220,
+compte créé à R1.3), le dépôt mergé dans `main` (lien symbolique) : **recharger la page**. Quelques missions
+taguées (au moins 6 tags différents pour voir « +N »). Les étapes se font aussi en thème sombre.
+- **R29. En-tête et densité.** Widget « Mission tags » dans une colonne du chat à 240 px. Attendu : en haut à
+  droite deux petites icônes grises (flèches circulaires, engrenage) + la poignée de la carte ; survol → infobulle
+  « Actualiser » / « Réglages ». Sous le titre : une rangée de chips « Tout » (grisée = active) puis un petit « + »
+  rond. Puis une pilule « Missions | Tâches » (fond gris, onglet actif en relief), le champ de recherche de 26 px
+  avec une loupe (à 240 px il passe sous les onglets), une icône boîte d'archive. Rien ne déborde, aucun gros
+  bouton texte, aucun champ « Nom de la vue » visible en permanence.
+- **R30. Filtre par tags.** Pastilles minuscules (point de couleur + nom, fond légèrement teinté), au plus 2
+  lignes ; s'il y en a trop, un chip gris « +N » en fin de 2ᵉ ligne → clic : liste de tous les tags avec coche,
+  chaque ligne cliquable ; Échap ferme. Cliquer une pastille → teinte plus forte + liseré, liste filtrée. Avec 2
+  tags choisis → sous les pastilles « Tags : tous » ; cliquer « tous » → « un des », le résultat change.
+- **R31. Vues.** Choisir un tag, cliquer « + » → petit panneau avec un seul champ « Nom de la vue » (focus dedans),
+  taper « Backend », Entrée → chip « Backend » ajoutée, marquée active. Survoler la chip → « … » apparaît (au
+  clavier : Tab jusqu'à la chip, le « … » apparaît aussi) → menu : Mettre à jour avec les filtres actuels,
+  Renommer…, Déplacer à gauche/droite (grisé aux extrémités), Supprimer (en rouge) → dialogue de confirmation de
+  Timon. « Renommer… » ouvre le petit panneau sous la chip, Entrée renomme. Cliquer « Tout » → tous les filtres
+  (tags, recherche, archives) sont effacés.
+- **R32. Réglages.** Engrenage → panneau flottant (pas dans le widget) : 3 lignes Projet / Agent / Fonctionnalité,
+  chacune avec un interrupteur et 8 pastilles de couleur (la couleur courante est cerclée) + un petit champ hex.
+  Cliquer une pastille → enregistrée tout de suite ; taper `#0ea5e9` + Entrée → aucune pastille cerclée, la
+  couleur est enregistrée (rouvrir le panneau : le champ affiche `#0ea5e9` en indication). En bas : le rappel de
+  la skill `mission-tags-feature`. Échap ferme et rend le focus à l'engrenage.
+- **R33. Lignes.** Chaque mission sur 2 lignes serrées : titre tronqué « … » sur une ligne, puis en gris
+  « agent · âge · statut » et au plus 3 pastilles, puis « +N » (survol : noms des autres tags). Survol de la ligne
+  → fond gris léger ; clic n'importe où sur la ligne → la conversation s'ouvre. Icône archives → les archivées
+  apparaissent, atténuées, « Archivée » dans la méta ; l'icône reste enfoncée.
+- **R34. Panneau Tag du chat.** Sous une réponse de l'agent, icône étiquette → panneau étroit (~240 px) : une ligne
+  par tag (point, nom, coche à droite), clic sur toute la ligne = cocher/décocher. En bas, une pastille de couleur
+  + « Nouveau tag… » ; clic sur la pastille → 8 couleurs juste dessous ; taper un nom, Entrée → le tag est créé et
+  coché ; un nom déjà pris → message rouge, rien créé. Pas de bordure lourde, pas de bouton « Créer ». L'icône
+  Archiver à côté reste une icône seule (infobulle Archiver / Désarchiver).
 
 ## Brief d'une tâche de phase
 
