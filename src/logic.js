@@ -153,6 +153,15 @@ export function normalizeHex(raw) {
   return null
 }
 
+/**
+ * What a palette shows for `value`: the colour as `#rrggbb` (null when unreadable) and the
+ * preset it matches, any case (`#3B82F6` is blue), or null for a colour outside the palette.
+ */
+export function paletteState(value) {
+  const current = normalizeHex(value)
+  return { current, preset: PALETTE.find((p) => p.hex === current)?.name ?? null }
+}
+
 /** Light tint of a tag colour, drawn behind its name: `rgba()` at `alpha`. */
 export function tint(hex, alpha) {
   const n = normalizeHex(hex)

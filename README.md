@@ -43,7 +43,8 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
   archived. Escape, ✕, switching tab or applying a view clears the selection. The list updates in
   place; rows that could not be changed (deleted meanwhile) are counted in a short note.
 - **Settings** (gear) opens a panel: the on/off switch and colour (eight presets, or a hex value) of
-  the three automatic tags, and how to attach the `mission-tags-feature` skill to an agent.
+  the three automatic tags (a bubble in front of the swatches shows the current colour, even a custom
+  one; the matching preset is checked), and how to attach the `mission-tags-feature` skill to an agent.
 - **Tags** (in the same panel, under the rules): one line per tag with its colour dot, its name and
   its `missions·tasks` count in grey. Its **…** opens a row of actions under the line (one row at a
   time; **…** again or Escape closes it, a second Escape closes the panel): **Rename…** in place

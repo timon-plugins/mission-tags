@@ -201,6 +201,49 @@ function labels(node, out = new Set()) {
   return labels(node.children, out)
 }
 
+/** Every host element drawn (through components, props and children), with its parent. */
+function hostsOf(node, parent = null, out = []) {
+  if (Array.isArray(node)) {
+    for (const n of node) hostsOf(n, parent, out)
+    return out
+  }
+  if (!node || typeof node !== 'object' || !('type' in node)) return out
+  if (typeof node.type === 'function') return hostsOf(node.type({ ...node.props, children: node.children }), parent, out)
+  const host = { type: node.type, props: node.props, parent }
+  out.push(host)
+  for (const value of Object.values(node.props)) hostsOf(value, host, out)
+  return hostsOf(node.children, host, out)
+}
+
+// Recette feedback (2026-11-27): in the settings one could not tell which colour was chosen,
+// only its hex code. Every palette now starts with a bubble of the current colour, and the
+// matching preset swatch carries a check mark on top of its ring.
+for (const rel of ['lib/client.js', 'src/client.js']) {
+  test(`${rel} palettes show the current colour as a bubble and check its preset`, async () => {
+    globalThis.__missionTagsSeed = (init) => (Array.isArray(init) && init.length === 0 ? SAMPLE : init === 'loading' ? 'ready' : init)
+    try {
+      const { calls, dispose } = runApply(await load(rel))
+      const all = hostsOf({ type: calls[0].component, props: {}, children: [] })
+      // The rules use SAMPLE's colours: blue, green, and an unreadable one.
+      const bubbles = all.filter((x) => x.props['aria-label'] === 'palette.current')
+      assert.ok(bubbles.length >= 3, 'one bubble per rule palette')
+      assert.ok(bubbles.every((b) => b.props.role === 'img' && b.props.title === 'palette.current'), 'bubble has a tooltip and a label')
+      assert.ok(bubbles.some((b) => b.props.style.background === '#3b82f6'), 'bubble filled with the current colour')
+      const checks = all.filter((x) => x.props['data-mtg-check'])
+      assert.ok(checks.length >= 2, 'the presets of blue and green are checked')
+      for (const c of checks) {
+        assert.equal(c.parent.type, 'button')
+        assert.equal(c.parent.props['aria-pressed'], true, 'a checked swatch is pressed')
+      }
+      const blue = all.filter((x) => x.type === 'button' && x.props['aria-label'] === 'palette.blue' && x.props['aria-pressed'])
+      assert.ok(blue.length >= 1 && blue.every((b) => b.props.style.color === '#ffffff'), 'white check on blue (readableOn)')
+      dispose()
+    } finally {
+      delete globalThis.__missionTagsSeed
+    }
+  })
+}
+
 // Tag management (D17, 2026-11-27): the settings popover renders the tag list with each
 // inline editor open in turn (rename field, palette, merge list) and the Data line.
 for (const rel of ['lib/client.js', 'src/client.js']) {

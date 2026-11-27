@@ -30,7 +30,7 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -249,12 +249,14 @@ function CheckBox({ checked, label, onClick }) {
 }
 
 /**
- * The 8 preset colours as swatches, and, with `custom`, a small hex field
- * (Enter or leaving it applies a readable value).
+ * A bubble of the current colour (also for a colour outside the presets), the 8 preset
+ * colours as swatches (the current one ringed and checked), and, with `custom`, a small hex
+ * field (Enter or leaving it applies a readable value, then it empties again).
  */
 function Palette({ value, onPick, label, custom }) {
   const [text, setText] = React.useState('')
-  const current = normalizeHex(value)
+  const { current, preset } = paletteState(value)
+  const currentLabel = t('palette.current', { hex: current ?? '—' })
   const commit = () => {
     if (!text.trim()) return
     const hex = normalizeHex(text)
@@ -266,25 +268,48 @@ function Palette({ value, onPick, label, custom }) {
   return h(
     'div',
     { role: 'group', 'aria-label': label, style: S.wrap },
+    h('span', {
+      key: 'current',
+      role: 'img',
+      'aria-label': currentLabel,
+      title: currentLabel,
+      style: {
+        width: 18,
+        height: 18,
+        marginRight: 4,
+        borderRadius: 999,
+        flex: 'none',
+        background: current ?? 'transparent',
+        boxShadow: 'inset 0 0 0 1px hsl(var(--border)), 0 0 0 1px hsl(var(--border))',
+      },
+    }),
     PALETTE.map((p) => {
-      const on = current === p.hex
-      return h('button', {
-        key: p.hex,
-        type: 'button',
-        className: 'mtg-plain',
-        'aria-pressed': on,
-        'aria-label': t(`palette.${p.name}`),
-        title: t(`palette.${p.name}`),
-        onClick: () => onPick(p.hex),
-        style: {
-          ...S.plain,
-          width: 16,
-          height: 16,
-          borderRadius: 999,
-          background: p.hex,
-          boxShadow: on ? `0 0 0 2px hsl(var(--background)), 0 0 0 3.5px ${p.hex}` : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
+      const on = preset === p.name
+      return h(
+        'button',
+        {
+          key: p.hex,
+          type: 'button',
+          className: 'mtg-plain',
+          'aria-pressed': on,
+          'aria-label': t(`palette.${p.name}`),
+          title: t(`palette.${p.name}`),
+          onClick: () => onPick(p.hex),
+          style: {
+            ...S.plain,
+            width: 16,
+            height: 16,
+            borderRadius: 999,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: readableOn(p.hex),
+            background: p.hex,
+            boxShadow: on ? `0 0 0 2px hsl(var(--background)), 0 0 0 3.5px ${p.hex}` : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
+          },
         },
-      })
+        on ? h('span', { 'data-mtg-check': true, style: { display: 'inline-flex' } }, BOX_CHECK) : null,
+      )
     }),
     custom
       ? h(Input, {

@@ -76,7 +76,8 @@
     "red": "Rouge",
     "teal": "Sarcelle",
     "slate": "Ardoise",
-    "hex": "Couleur libre (hex, Entrée pour appliquer)"
+    "hex": "Couleur libre (hex, Entrée pour appliquer)",
+    "current": "Couleur actuelle : {hex}"
   },
   "setup": {
     "title": "Laisser les agents poser le tag fonctionnalité",

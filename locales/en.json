@@ -76,7 +76,8 @@
     "red": "Red",
     "teal": "Teal",
     "slate": "Slate",
-    "hex": "Custom colour (hex, Enter to apply)"
+    "hex": "Custom colour (hex, Enter to apply)",
+    "current": "Current colour: {hex}"
   },
   "setup": {
     "title": "Let agents set the feature tag",
