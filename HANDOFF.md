@@ -504,7 +504,32 @@ la raison « à relancer sur Opus », sans bricoler.
     `test/client-load.test.mjs` (fin de fichier). Ajouts groupés de part et d'autre : garder les deux côtés, puis
     `npm run build` pour `lib/client.js`.
   - **Non vérifié** (pas de navigateur) : le rendu réel, le téléchargement du fichier, le sélecteur de fichier,
-    le dialogue `confirmAction` sans bouton « destructive » pour la fusion → recette R35-R39.
+    le dialogue `confirmAction` sans bouton « destructive » pour la fusion → recette R41-R45 (renumérotée : R35-R39
+    étaient déjà prises par « Actions groupées »).
+- **Correctif du « … » des tags + bulle de couleur (fait, 2026-11-27, branche `timon/task/83ab3732-…`, commits
+  `c2d99c1` (correctif), `06b8da4` (palette), + ce commit de doc)** :
+  - **Bug signalé à la recette** : engrenage → « Tags » → « … » d'un tag : rien ne se passait. Cause (D19) : un
+    `DropdownMenu` dans l'`AnchoredPopover` de l'engrenage. « … » ouvre désormais une rangée d'actions dans le panneau
+    (Renommer…, Couleur, Fusionner dans…, Supprimer en rouge), `aria-expanded`, une rangée à la fois ; Échap ferme la
+    rangée sans fermer le popover. Clé `manage.actions` en/fr. Revue du reste de `src/client.js` : aucun autre
+    `DropdownMenu` ni `AnchoredPopover` dans un `AnchoredPopover` (le menu des vues et les popovers de la barre de
+    tags, des vues et du panneau Tag sont dans le widget, pas dans un popover).
+  - **Test de non-régression** `test/settings-popover.test.mjs` (6 cas, src et lib) : une doublure de React **avec
+    état** (useState/useRef/useEffect, re-rendu, démontage ; un `AnchoredPopover` fermé ne rend rien) pilote le widget :
+    engrenage, « … », puis (a) aucun `DropdownMenu`/`DropdownMenuContent`/`AnchoredPopover` sous un `AnchoredPopover`,
+    (b) les 4 actions dans le sous-arbre du popover et cliquables, Renommer fait apparaître le champ ; une rangée à la
+    fois, « … » referme, Échap (rangée et champ) s'arrête à la rangée ; fusion et suppression confirmées après la
+    fermeture du popover vont jusqu'au serveur puis rechargent tags et liste.
+    **Avant le correctif** (code de `0207c18`, même test) : `# pass 0 / # fail 6`, dont « DropdownMenu is drawn inside
+    the AnchoredPopover "rules.title"… » (src et lib) et « menus(...)[0].props.onClick is not a function ».
+    **Après** : `# pass 6 / # fail 0`.
+  - **Second retour de recette** (palette) : bulle « couleur actuelle » 18 px devant les pastilles (aussi pour un hex
+    libre), coche blanche ou noire (`readableOn`) sur la pastille choisie ; `paletteState` (pure) ; clé
+    `palette.current` en/fr. Tests : `paletteState` (casse, hors palette) et rendu bulle + coche dans `client-load`.
+  - Tests : **147/147 verts** (138 au départ). README (« The widget ») mis à jour. Commits non signés
+    (`gpg: signing failed: Pas d'agent en cours d'exécution`, `-c commit.gpgsign=false` comme les tâches précédentes).
+  - **Non vérifié** (pas de navigateur) : le rendu réel, Échap dans un vrai `AnchoredPopover` (le code de Timon n'a
+    pas pu être relu : seul le bundle est installé ; la doc dit « Escape closes it ») → recette R41-R46.
 
 ## Journal des décisions
 
@@ -726,6 +751,31 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
     (code 65) plutôt que d'approuver à l'aveugle. Cas jamais vu ; à trancher à la main s'il arrive.
   - Une approbation qui nomme une autre version ne compte pas ; `approve` déjà fait ne réécrit pas le fichier.
   - `start` n'approuve jamais tout seul : l'approbation reste un geste explicite (elle déclenche copie + migration).
+- **D19 — 2026-11-27, correctif du « … » des tags (retour de recette) + couleur actuelle des palettes.** Remplace, pour
+  la gestion des tags, le `DropdownMenu` de D15/D17.
+  - **Règle** : aucun composant du kit qui ouvre son propre portail (`DropdownMenu*`, un autre `AnchoredPopover`) à
+    l'intérieur d'un `AnchoredPopover`. Son contenu s'ouvre sous le popover (`z-50` < `z-60`), et l'`AnchoredPopover`
+    se ferme sur tout appui hors de son panneau, ce qui démonterait ce qu'on vient d'ouvrir. `Tooltip` n'est pas visé
+    (on ne clique pas dedans). Écarté : monter le `z-index` du menu (le second point resterait cassé).
+  - **Rangée d'actions** : « … » ouvre ou ferme, sous la ligne du tag, des boutons texte compacts Renommer…, Couleur,
+    Fusionner dans… (grisé s'il n'y a qu'un tag), Supprimer (rouge). Le bouton de l'éditeur ouvert est enfoncé
+    (`aria-pressed`) ; recliquer le replie. Une seule rangée ouverte. Le « … » reste visible tant que sa rangée est
+    ouverte (`.mtg-more[aria-expanded=true]`). Échap n'importe où dans la rangée (actions, champ, palette, liste de
+    fusion) : `preventDefault` + `stopPropagation`, rangée fermée, focus rendu au « … » ; sans rangée ouverte, Échap
+    remonte au popover, qui se ferme.
+  - **Confirmations** (`confirmAction`) : son dialogue est hors du panneau, donc **le popover se ferme dès qu'on clique
+    dans le dialogue** (Annuler comme Confirmer). L'action confirmée va quand même au bout : après la réponse, le code
+    n'utilise que `call` et `onChanged` (venus du widget, toujours monté), les `setState` restants sont sans effet une
+    fois démonté. **Ce que voit l'utilisateur** : il confirme, le popover se ferme, le widget se recharge (tag fusionné
+    ou supprimé disparu de la barre et des lignes). Rouvrir l'engrenage montre la liste à jour. Limite acceptée : une
+    erreur serveur à ce moment-là n'est pas affichée (le message d'erreur vivait dans le popover fermé). Écarté :
+    remonter l'action dans le widget (aucun gain visible tant que l'appel aboutit).
+  - **Palette** (second retour de recette) : la couleur choisie n'était signalée que par un anneau fin. Chaque palette
+    (règles, couleur d'un tag, mini-palette du panneau Tag) commence par une bulle 18 px remplie de la couleur
+    courante, liseré `--border`, `title` + `aria-label` « Couleur actuelle : #… » (« — » et bulle vide pour une couleur illisible) ;
+    la pastille correspondante (casse ignorée) porte en plus une coche blanche ou noire selon `readableOn` ; une
+    couleur hors palette ne coche rien mais garde sa bulle. Le champ hex garde la valeur en placeholder et se vide
+    après un enregistrement (déjà le cas). Infobulle = `title` natif (pas de `Tooltip` du kit dans un popover).
 
 ## Cahier de recette
 
@@ -987,36 +1037,57 @@ créé à R1.3), le dépôt mergé dans `main` : **recharger la page**. Au moins
 - **R40. Lignes ignorées.** Cocher 2 missions, supprimer l'une d'elles dans Timon (liste de gauche) sans actualiser le
   widget, puis taguer la sélection → la mission restante est taguée, une note grise « 1 mission ignorée » apparaît sous
   le compteur. En français : « 2 sélectionnées », « Taguer la sélection », « 1 mission ignorée ».
+
 ### Gestion des tags + export/import — à vérifier à la main (2026-11-27)
 **Ce que les tests prouvent déjà** : la fusion (affectations sans doublon, priorité des sources, vues, exclusions, alias
 réutilisé par une règle puis par une 2ᵉ fusion, alias effacé avec la cible, 400/404, isolation A/B) ; l'export (par nom,
 rien d'un autre compte) ; export puis import sur un compte vide = même état ; import rejoué = même état ; couleur locale
 gardée ; missions inconnues ou d'un autre compte ignorées et comptées ; exclusion locale respectée ; formats refusés sans
-rien écrire ; le gestionnaire se rend dans ses 3 modes ; clés en/fr complètes. **Le rendu réel n'est pas testé.**
+rien écrire ; le gestionnaire se rend dans ses 3 modes ; clés en/fr complètes. Depuis D19 (test
+`settings-popover`) : « … » ouvre la rangée d'actions dans le popover (aucun menu à portail dedans), une rangée à la
+fois, Échap s'arrête à la rangée, une fusion ou suppression confirmée va au bout après fermeture du popover ; la bulle de
+couleur et la coche de la palette se rendent. **Le rendu réel n'est pas testé.**
 
 Prérequis : instance de dev démarrée (`sh scripts/dev-instance.sh start`, interface sur http://127.0.0.1:3220, compte créé
 à R1.3), le dépôt mergé dans `main` puis **page rechargée** (la migration 004 s'applique au rechargement du plugin :
 `TIMON_HOME=~/.timon-dev/mission-tags TIMON_API=http://127.0.0.1:3210 timon plugin list` → `active`, pas
 `skipped:migration`). Au moins 3 tags dont un tag projet `ACME-WEB` posé par une mission `[ACME-WEB] …` (R5).
-- **R35. Liste des tags.** Engrenage → sous les 3 règles, un séparateur puis « Tags » : une ligne par tag (point de
+- **R41. Liste des tags.** Engrenage → sous les 3 règles, un séparateur puis « Tags » : une ligne par tag (point de
   couleur, nom, `2·0` en gris = missions·tâches ; survol du compteur → « 2 missions, 0 tâche »). Survol d'une ligne →
   « … » apparaît (au clavier : Tab). Rien ne déborde à 240 px.
-- **R36. Renommer, recolorer.** « … » → Renommer… → le nom devient un petit champ (focus dedans), taper « Web », Entrée →
-  le nom change partout (filtre, lignes du widget). Échap annule. Un nom déjà pris (autre casse) → message rouge, rien
-  changé. « … » → Couleur → 8 pastilles sous la ligne → clic → la couleur change aussitôt.
-- **R37. Fusionner.** Sur `ACME-WEB` : « … » → Fusionner dans… → la liste des autres tags apparaît sous la ligne → cliquer
-  « Web » → dialogue de Timon « Fusionner ACME-WEB dans Web ? — 1 mission et 0 tâche passeront à Web… » → Fusionner →
-  `ACME-WEB` disparaît, le compteur de Web augmente, une vue qui filtrait sur `ACME-WEB` filtre maintenant sur Web.
+- **R42. Rangée d'actions, renommer, recolorer** (le bug du 2026-11-27 : « … » ne faisait rien). Cliquer « … » d'un
+  tag → **dans le panneau même**, juste sous la ligne (fond gris), une rangée de petits boutons : « Renommer… »,
+  « Couleur », « Fusionner dans… », « Supprimer » en rouge ; le panneau reste ouvert, rien ne s'ouvre par-dessus ni
+  dessous. Recliquer « … » → la rangée se replie. Ouvrir « … » d'un autre tag → la première rangée se ferme. Au clavier :
+  Tab jusqu'au « … », Entrée, Tab parcourt les 4 boutons ; Échap → la rangée se ferme, le focus revient au « … », le
+  panneau reste ouvert ; un 2ᵉ Échap ferme le panneau. « Renommer… » → le nom devient un petit champ (focus dedans,
+  « Renommer… » enfoncé), taper « Web », Entrée → le nom change partout (filtre, lignes du widget) ; Échap dans le champ
+  annule et ferme la rangée, pas le panneau. Un nom déjà pris (autre casse) → message rouge, rien changé. « Couleur » →
+  8 pastilles sous la rangée → clic → la couleur change aussitôt.
+- **R43. Fusionner.** Sur `ACME-WEB` : « … » → « Fusionner dans… » → la liste des autres tags apparaît sous la rangée →
+  cliquer « Web » → dialogue de Timon « Fusionner ACME-WEB dans Web ? — 1 mission et 0 tâche passeront à Web… » →
+  Fusionner → **le panneau de l'engrenage se ferme** (attendu, D19 : un clic dans le dialogue est hors du panneau), le
+  widget se recharge : `ACME-WEB` a disparu de la barre de filtre et des lignes ; rouvrir l'engrenage : `ACME-WEB` n'est
+  plus listé, le compteur de Web a augmenté ; une vue qui filtrait sur `ACME-WEB` filtre maintenant sur Web.
+  Annuler dans le dialogue ferme aussi le panneau, sans rien changer.
   Puis renommer une mission en « [ACME-WEB] autre chose » → elle reçoit **Web**, pas un nouveau `ACME-WEB` (alias).
   `http://127.0.0.1:3210/api/plugins/mission-tags/tags` → Web porte `"aliases": ["acme-web"]`.
-- **R38. Supprimer.** « … » → Supprimer (en rouge) → dialogue destructif « Supprimer le tag X ? Il quitte N missions et M
-  tâches… » → le tag disparaît des missions et du filtre.
-- **R39. Exporter / importer.** Ligne « Données » → Exporter → le navigateur télécharge `mission-tags-2026-MM-JJ.json`
+- **R44. Supprimer.** « … » → « Supprimer » (en rouge) → dialogue destructif « Supprimer le tag X ? Il quitte N missions
+  et M tâches… » → Supprimer → le panneau se ferme, le tag disparaît des missions et du filtre (rouvrir l'engrenage : il
+  n'est plus listé).
+- **R45. Exporter / importer.** Ligne « Données » → Exporter → le navigateur télécharge `mission-tags-2026-MM-JJ.json`
   (l'ouvrir : `"format": "mission-tags/v1"`, des noms de tags, aucun id de tag). Supprimer un tag, puis Importer… →
   choisir ce fichier → « Import : 1 tags créés, … rapprochés, … affectations ajoutées, 0 éléments inconnus ignorés » et
   le tag revient sur ses missions. Réimporter le même fichier → « 0 tags créés … 0 affectations ajoutées ». Importer un
   autre fichier JSON (ex. `package.json`) → « Ce format d'export n'est pas pris en charge. » ; un fichier texte →
   « Ce fichier n'est pas un export mission-tags. » Interface en français : aucun texte anglais.
+- **R46. Couleur actuelle des palettes** (second retour du 2026-11-27). Engrenage → chaque règle : devant les 8 pastilles,
+  une bulle un peu plus grande (18 px) remplie de la couleur de la règle, cerclée de gris ; survol → « Couleur actuelle :
+  #3b82f6 ». La pastille de cette couleur porte une coche (noire sur le vert et l'ambre, blanche sur les 6 autres) en plus de
+  l'anneau. Cliquer une autre pastille → la bulle et la coche suivent. Taper `#0EA5E9` dans le champ hex + Entrée → la
+  bulle devient bleu ciel, **aucune** pastille cochée, le champ se vide et affiche `#0ea5e9` en gris. Même bulle dans
+  « Couleur » d'un tag (R42) et dans la mini-palette du panneau Tag du chat (clic sur le point de couleur de « Nouveau
+  tag… »). Thème sombre : la bulle reste visible (liseré). Interface en français : « Couleur actuelle : … ».
 
 ## Brief d'une tâche de phase
 
