@@ -442,6 +442,27 @@ la raison « à relancer sur Opus », sans bricoler.
   - `timon plugin check` non relancé : ni manifeste ni dépendance changés ; aucun nom propre ajouté au paquet.
   - **Non vérifié** (pas de navigateur pour la mission) : le rendu réel → recette R29-R34.
 
+- **Actions groupées (faite, 2026-11-27, branche `timon/task/a64adc46-…`, commits `80f7ae6` (routes), `a3dc1e9`
+  (widget), + ce commit de doc)** :
+  - Routes `POST /missions/bulk` (`{ ids, addTagIds?, removeTagIds?, archive? }`) et `POST /tasks/bulk` (sans
+    archive) : une transaction (`store.bulkMissions` / `bulkTasks`, `editTags` par cible), ids d'un autre compte ou
+    inconnus rendus dans `skipped`, 400 (vide, > 500 ids, recoupement add/remove, tag d'un autre compte, rien à
+    faire, `archive` sur les tâches). `parseIdList` prend un maximum (`BULK_MAX = 500`). Détail : D16.
+  - Widget : case par ligne (survol/focus), Maj+clic = plage, case « tout le visible » devant le compteur, barre de
+    sélection à la place de la ligne onglets + recherche, panneau Tag partagé avec le chat (`TagPanel`, tri-état),
+    archiver/désarchiver la sélection, Échap / ✕ / onglet / vue vident la sélection, résultat appliqué sans
+    recharger, note « N missions ignorées ». Logique pure dans `src/logic.js` (`pickRange`, `visibleState`,
+    `toggleVisible`, `tagState`, `bulkTagBody`, `bulkArchiveTo`, `applyBulk`, `keepListed`). Clés `bulk.*` en/fr.
+  - Tests : **112/112 verts** (93 au départ) : `test/bulk.test.mjs` (9 : tags, archives, ids ignorés, isolation A/B,
+    D8, promotion d'une règle, tâches, 400/401, transaction annulée sur échec), logique pure (6), rendu de la barre et
+    des cases à travers les doublures (4, `client-load` collecte désormais les `aria-label`).
+  - Manifeste inchangé (aucune permission). `timon plugin check` non relancé : ni manifeste ni dépendance changés.
+  - Une autre tâche (gestion des tags + export/import) touchait en parallèle `src/client.js`, `lib/routes.js` et les
+    locales : ajouts groupés (section « bulk edits » des routes, groupe `bulk` des locales placé après `list`). En cas
+    de conflit sur `lib/client.js` : `node scripts/build.mjs`, ne pas fusionner à la main.
+  - Commits non signés (`commit.gpgsign=false`, même raison que la refonte UI).
+  - **Non vérifié** (pas de navigateur) : le rendu réel, le survol, Maj+clic, Échap → recette R35-R40.
+
 ## Journal des décisions
 
 Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives écartées, justification.
@@ -587,6 +608,39 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
     avec sa pastille de couleur ; Entrée crée et coche. Plus de bouton « Ajouter ».
   - `handle ?? poignee` rendu dans les actions de la `Tile` (API 17 / avant). `apiVersion` reste 15 : `handle` est
     simplement absent sur une Timon plus ancienne.
+
+- **D16 — 2026-11-27, actions groupées.** Choix pris sans l'utilisateur, tous réversibles :
+  - **Serveur.** La visibilité de chaque id est lue d'abord (`ctx.missions.get` / `ctx.kanban.get`, en parallèle,
+    asynchrone), puis toutes les écritures se font dans **une** transaction synchrone (une transaction ne peut pas
+    attendre une lecture asynchrone). Un tag ajouté devient `user` (inséré, ou promu s'il venait d'une règle) et son
+    exclusion est levée ; un tag retiré non `user` est exclu (D8) ; un tag retiré absent de la cible ne crée pas
+    d'exclusion (comme `PUT`) ; les tags non nommés ne bougent pas. `archive` absent = archives inchangées. Une
+    requête qui ne change rien, ou `archive` sur `/tasks/bulk`, répond 400 (même règle que les `PATCH`). Tous les ids
+    ignorés → 200 avec `updated: []`. Ids en double dédoublonnés. Écarté : 404 au premier id inconnu (une sélection
+    peut contenir une mission supprimée entre-temps).
+  - **Case à cocher dessinée** (`button role=checkbox`, `aria-checked` true/false/`mixed`, tokens) : le kit n'a pas de
+    checkbox (doc /plugins/ui-kit). Invisible tant que la ligne n'est ni survolée ni focalisée, visible partout dès
+    qu'une sélection existe et toujours sur écran tactile (`mtg-row` / `mtg-check` / `mtg-selecting` dans STYLES). Sa
+    place est réservée (pas de saut de mise en page au survol) : 18 px pris au titre.
+  - **Clic sur la ligne** = ouvrir la mission, même en mode sélection ; seule la case sélectionne (écarté : un clic
+    de ligne qui sélectionne en mode sélection, surprenant). Maj+clic sur une case : la plage depuis la dernière case
+    cliquée prend le nouvel état de la case cliquée. La case « tout le visible » devant le compteur coche tout ce qui
+    est listé, ou décoche tout si tout l'est.
+  - **Barre** : remplace toute la ligne onglets + recherche + archives (à 240 px, pas la place pour les deux).
+    Conséquence : les onglets sont cachés pendant une sélection, on en sort d'abord (Échap, ✕) ; le changement
+    d'onglet vide quand même la sélection dans le code (`changeTab`), au cas où un autre chemin y mènerait.
+    À l'utilisateur de dire s'il préfère garder les onglets visibles dans la barre.
+    Archiver devient Désarchiver seulement si **toutes** les missions choisies sont archivées.
+  - **Panneau Tag** : extrait de `TagControl` en `TagPanel`, partagé avec le chat. Clic sur un tag coché partout →
+    retiré de toutes les lignes ; partiel ou vide → ajouté à toutes. Créer un tag depuis la barre l'ajoute à toute la
+    sélection.
+  - **Vider la sélection** : Échap (dans le widget seulement : l'Échap d'un popover, dans un portail, le ferme sans
+    vider), ✕, changer d'onglet, appliquer une vue ou « Tout ». Une ligne qui quitte la liste (filtre, archivage avec
+    archives masquées) quitte la sélection : une action groupée ne touche jamais une ligne invisible.
+  - **Après l'action** : la liste est corrigée en place (tags, archive ; une mission archivée disparaît si les archives
+    sont masquées), seuls les tags sont relus (compteurs de la barre de filtre). Une ligne qui ne porte plus le tag
+    filtré reste affichée jusqu'au prochain rechargement (moins déroutant que de la voir disparaître sous le curseur).
+    `skipped` non vide → note « N missions ignorées » sous le compteur ; erreur réseau → « indisponible ».
 
 ## Cahier de recette
 
@@ -803,6 +857,41 @@ taguées (au moins 6 tags différents pour voir « +N »). Les étapes se font a
   + « Nouveau tag… » ; clic sur la pastille → 8 couleurs juste dessous ; taper un nom, Entrée → le tag est créé et
   coché ; un nom déjà pris → message rouge, rien créé. Pas de bordure lourde, pas de bouton « Créer ». L'icône
   Archiver à côté reste une icône seule (infobulle Archiver / Désarchiver).
+
+### Actions groupées — à vérifier à la main (2026-11-27)
+**Ce que les tests prouvent déjà** : routes `POST /missions/bulk` et `/tasks/bulk` (tags ajoutés en `user`, tags
+automatiques retirés exclus pour de bon, archives, ids d'un autre compte ou inconnus ignorés sans rien écrire,
+isolation A/B, 400 au-delà de 500 ids / liste vide / recoupement / tag d'un autre compte, 401, transaction annulée en
+entier sur une erreur) ; logique de plage Maj+clic, case « tout », état tri-état, liste corrigée en place ; la barre,
+les cases et le panneau se rendent à travers les doublures du kit ; en/fr complets. **Le rendu réel n'est pas testé.**
+
+Prérequis : instance de dev démarrée (`sh scripts/dev-instance.sh start`, interface sur http://127.0.0.1:3220, compte
+créé à R1.3), le dépôt mergé dans `main` : **recharger la page**. Au moins 5 missions et 2 tags. Thème clair puis sombre.
+- **R35. Entrer en sélection.** Widget dans une colonne de 240 px, onglet Missions. Attendu : aucune case visible ;
+  survoler une ligne → une petite case apparaît à gauche du titre, sans décaler le texte ; Tab jusqu'à la ligne → la
+  case apparaît aussi. Cocher la case → la ligne prend un fond gris, toutes les cases deviennent visibles, une case
+  apparaît devant le compteur (« 5 éléments »), et la ligne onglets + recherche est remplacée par une barre
+  « 1 sélectionnée » + icône étiquette + icône boîte + ✕.
+- **R36. Plage et « tout ».** Cocher la 1ʳᵉ ligne, puis Maj+clic sur la case de la 4ᵉ → les lignes 1 à 4 sont cochées
+  (« 4 sélectionnées »), aucun texte surligné. Puis Maj+clic sur la case de la 2ᵉ (cochée) → les lignes 2 à 4 se
+  décochent, la 1ʳᵉ reste cochée. La case du compteur : partielle (« – ») quand une partie est cochée ; un clic coche tout, un 2ᵉ clic
+  décoche tout et la barre disparaît.
+- **R37. Taguer d'un coup.** Cocher 3 missions dont une seule porte le tag `A`. Icône étiquette → le panneau du chat
+  (même aspect que R34) : `A` montre un tiret « – », un tag absent rien. Cliquer `A` → il passe coché, les 3 lignes le
+  portent sans rechargement. Recliquer `A` → retiré des 3. Taper un nouveau nom + Entrée → tag créé et posé sur les 3.
+  Sur une mission `[ACME-WEB] …`, retirer ainsi `ACME-WEB` puis renommer la conversation avec le même préfixe → le tag
+  ne revient pas (D8).
+- **R38. Archiver d'un coup.** Archives masquées : cocher 2 missions, icône boîte (infobulle « Archiver la sélection »)
+  → elles disparaissent, la barre aussi (sélection vide). Icône archives de la ligne de recherche → elles reviennent
+  atténuées ; les cocher toutes les deux → l'icône de la barre est enfoncée, infobulle « Désarchiver la sélection » ;
+  clic → désarchivées. Avec une archivée et une non archivée cochées → « Archiver ».
+- **R39. Vider la sélection.** Avec des lignes cochées : Échap (focus dans le widget) → tout est décoché, la ligne
+  onglets + recherche revient. Idem avec ✕, en cliquant une vue ou « Tout ». Dans le panneau Tag ouvert, Échap ferme
+  le panneau seulement ; un 2ᵉ Échap vide la sélection. Onglet Tâches : cocher une tâche → barre sans icône boîte ;
+  ✕, revenir à Missions puis à Tâches → rien n'est coché.
+- **R40. Lignes ignorées.** Cocher 2 missions, supprimer l'une d'elles dans Timon (liste de gauche) sans actualiser le
+  widget, puis taguer la sélection → la mission restante est taguée, une note grise « 1 mission ignorée » apparaît sous
+  le compteur. En français : « 2 sélectionnées », « Taguer la sélection », « 1 mission ignorée ».
 
 ## Brief d'une tâche de phase
 

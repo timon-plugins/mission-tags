@@ -33,6 +33,15 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
   chip that lists every tag. With two tags or more chosen, a small **all / any** toggle appears.
 - **Rows**: title on one line, then agent · age · status in grey and up to three tags (+N).
   Click a row to open the mission (a task opens the mission it launched, or the Kanban board).
+- **Bulk actions**: hover or focus a row and a small box appears at its left; tick it to start a
+  selection, Shift+click another box to pick the whole range, or tick the box next to the count to
+  pick every row listed. While rows are picked, a compact bar replaces the tabs and search line:
+  **N selected**, a tag icon, an archive icon (Missions tab only) and **✕**. The tag icon opens the same
+  panel as the chat's Tag button, over the whole selection: a tag on every picked row shows a check,
+  on some of them a dash; a click removes a checked tag from all of them, otherwise puts it on all of
+  them. The archive icon archives the selection, or unarchives it when every picked mission is
+  archived. Escape, ✕, switching tab or applying a view clears the selection. The list updates in
+  place; rows that could not be changed (deleted meanwhile) are counted in a short note.
 - **Settings** (gear) opens a panel: the on/off switch and colour (eight presets, or a hex value) of
   the three automatic tags, and how to attach the `mission-tags-feature` skill to an agent.
 
@@ -103,12 +112,15 @@ Mounted by Timon under `/api/plugins/mission-tags/`, for a signed-in account onl
 | `POST /agent/feature` (no session) | `{ missionId, label }` | `{ mission_id, feature }`; `404` mission not tracked, ended or too old; `409` feature chosen by the user or rule off |
 | `GET /tasks` | `?tags=id1,id2&match=all\|any&q=text&limit=n` | `{ tasks: [{ id, title, agent, status, type, project, mission_id, created_at, updated_at, tags }], filter, window }` |
 | `PUT /tasks/:id/tags` | `{ tagIds: [...] }` | Replaces the whole set, same rule as for missions. `{ task_id, tags }` |
+| `POST /missions/bulk` | `{ ids: [...], addTagIds?: [...], removeTagIds?: [...], archive?: true\|false }` | One transaction. An added tag is yours; a removed automatic tag is never put back (as with `PUT`); tags not named stay. Ids that are not yours or no longer exist are skipped. `{ updated: [{ id, tags, archived }], skipped: [{ id, reason: "not_found" }] }` |
+| `POST /tasks/bulk` | `{ ids: [...], addTagIds?: [...], removeTagIds?: [...] }` | Same for Kanban tasks, no archive. `{ updated: [{ id, tags }], skipped }` |
 | `GET /views`, `POST /views`, `PATCH /views/:id`, `DELETE /views/:id` | `{ name, filter: { tags, match, q, archived }, position? }` | `{ views }` / `{ view }` / `204` |
 | `PUT /views/order` | `{ ids: [...] }` | Listed views first, in that order; unknown ids ignored, the others follow. `{ views }` |
 | `GET /rules`, `PATCH /rules/:kind` | `kind`: `project`, `agent`, `feature`; `{ color?, enabled? }` | `{ rules }` / `{ rule }` |
 
 A mission or task that is not yours, or no longer exists, answers `404`. A request without a
-signed-in account answers `401`.
+signed-in account answers `401`. The bulk routes answer `400` for an empty `ids`, more than 500 ids,
+a tag both added and removed, a tag that is not yours, or a request that changes nothing.
 
 Without a tag or archive filter, `GET /missions` reads the most recent missions (200 by default,
 `limit` up to 1000; `window.truncated` says older ones were left out). With a tag filter or
