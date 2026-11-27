@@ -38,6 +38,19 @@
     "noAgent": "Aucun agent",
     "moreTags": "Aussi tagué : {names}"
   },
+  "bulk": {
+    "bar": "Sélection",
+    "count": "{count, plural, one {# sélectionnée} other {# sélectionnées}}",
+    "selectRow": "Sélectionner {title}",
+    "selectAll": "Sélectionner tous les éléments listés",
+    "tag": "Taguer la sélection",
+    "tagTitle": "Tags de la sélection",
+    "archive": "Archiver la sélection",
+    "unarchive": "Désarchiver la sélection",
+    "clear": "Vider la sélection (Échap)",
+    "skippedMissions": "{count, plural, one {# mission ignorée} other {# missions ignorées}}",
+    "skippedTasks": "{count, plural, one {# tâche ignorée} other {# tâches ignorées}}"
+  },
   "rules": {
     "title": "Tags automatiques",
     "intro": "Une couleur vaut pour les tags créés à partir de maintenant. Les tags existants gardent la leur.",

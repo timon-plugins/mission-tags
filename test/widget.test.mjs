@@ -184,3 +184,75 @@ test('fitPills: everything on two lines when it fits, else room for "+N" on the 
   assert.equal(fitPills([70, 70, 70], 0), 3)
   assert.equal(fitPills([], 224), 0)
 })
+
+// Bulk actions (2026-11-27): row selection with Shift+click ranges, the "all visible" box,
+// tri-state tags over the selection, and the list patched in place from the bulk answer.
+test('pickRange: a click toggles one row, Shift+click gives the whole range the new state', async () => {
+  const { pickRange } = await import('../src/logic.js')
+  const order = ['a', 'b', 'c', 'd', 'e']
+  assert.deepEqual(pickRange(order, [], null, 'b', false), ['b'])
+  assert.deepEqual(pickRange(order, ['b'], 'b', 'b', false), [])
+  // Shift+click from b to d, either direction.
+  assert.deepEqual(pickRange(order, ['b'], 'b', 'd', true), ['b', 'c', 'd'])
+  assert.deepEqual(pickRange(order, ['d'], 'd', 'b', true), ['d', 'b', 'c'])
+  // Shift+click on a picked row unpicks the range.
+  assert.deepEqual(pickRange(order, ['a', 'b', 'c', 'd'], 'b', 'd', true), ['a'])
+  // No anchor, or an anchor no longer listed: a plain toggle.
+  assert.deepEqual(pickRange(order, [], null, 'c', true), ['c'])
+  assert.deepEqual(pickRange(order, ['x'], 'x', 'c', true), ['x', 'c'])
+})
+
+test('visibleState and toggleVisible: the "every visible row" box', async () => {
+  const { visibleState, toggleVisible } = await import('../src/logic.js')
+  assert.equal(visibleState(['a', 'b'], []), false)
+  assert.equal(visibleState(['a', 'b'], ['a']), 'mixed')
+  assert.equal(visibleState(['a', 'b'], ['b', 'a']), true)
+  assert.equal(visibleState([], []), false)
+  assert.deepEqual(toggleVisible(['a', 'b'], ['a']), ['a', 'b'])
+  assert.deepEqual(toggleVisible(['a', 'b'], []), ['a', 'b'])
+  assert.deepEqual(toggleVisible(['a', 'b'], ['a', 'b', 'z']), ['z'])
+})
+
+test('tagState and bulkTagBody: a tag on every row is removed from all, else added to all', async () => {
+  const { tagState, bulkTagBody } = await import('../src/logic.js')
+  const rows = [{ tags: [{ id: 't1' }, { id: 't2' }] }, { tags: [{ id: 't1' }] }, { tags: [] }]
+  assert.equal(tagState(rows.slice(0, 2), 't1'), true)
+  assert.equal(tagState(rows, 't1'), 'mixed')
+  assert.equal(tagState(rows, 't3'), false)
+  assert.equal(tagState([], 't1'), false)
+  assert.deepEqual(bulkTagBody(['m1', 'm2'], true, 't1'), { ids: ['m1', 'm2'], removeTagIds: ['t1'] })
+  assert.deepEqual(bulkTagBody(['m1'], 'mixed', 't1'), { ids: ['m1'], addTagIds: ['t1'] })
+  assert.deepEqual(bulkTagBody(['m1'], false, 't1'), { ids: ['m1'], addTagIds: ['t1'] })
+})
+
+test('bulkArchiveTo: unarchive only when every picked mission is archived', async () => {
+  const { bulkArchiveTo } = await import('../src/logic.js')
+  assert.equal(bulkArchiveTo([{ archived: true }, { archived: true }]), false)
+  assert.equal(bulkArchiveTo([{ archived: true }, { archived: false }]), true)
+  assert.equal(bulkArchiveTo([]), true)
+})
+
+test('applyBulk patches rows in place; archived rows leave when archives are hidden', async () => {
+  const { applyBulk } = await import('../src/logic.js')
+  const items = [
+    { id: 'a', title: 'A', tags: [], archived: false },
+    { id: 'b', title: 'B', tags: [], archived: false },
+    { id: 'c', title: 'C', tags: [], archived: false },
+  ]
+  const tag = { id: 't', name: 'T' }
+  const out = applyBulk(items, [{ id: 'a', tags: [tag], archived: true }, { id: 'b', tags: [tag] }], { hideArchived: true })
+  assert.deepEqual(out.map((x) => x.id), ['b', 'c'])
+  assert.deepEqual(out[0].tags, [tag])
+  assert.equal(out[0].title, 'B')
+  const shown = applyBulk(items, [{ id: 'a', tags: [], archived: true }], { hideArchived: false })
+  assert.equal(shown[0].archived, true)
+  assert.equal(items[0].archived, false, 'the input list is not mutated')
+})
+
+test('keepListed drops picked rows that left the list, and their anchor', async () => {
+  const { keepListed, NO_SELECTION } = await import('../src/logic.js')
+  const sel = { ids: ['a', 'b'], anchor: 'b' }
+  assert.equal(keepListed(sel, [{ id: 'a' }, { id: 'b' }]), sel)
+  assert.deepEqual(keepListed(sel, [{ id: 'a' }]), { ids: ['a'], anchor: null })
+  assert.equal(keepListed(NO_SELECTION, []), NO_SELECTION)
+})

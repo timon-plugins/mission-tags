@@ -30,7 +30,7 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, tint, splitOverflow, pillWidth, fitPills } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -69,6 +69,10 @@ const CLOSE_ICON = icon(12, path('M18 6 6 18'), path('m6 6 12 12'))
 const MORE_ICON = icon(14, h('circle', { key: 'a', cx: 5, cy: 12, r: 1 }), h('circle', { key: 'b', cx: 12, cy: 12, r: 1 }), h('circle', { key: 'c', cx: 19, cy: 12, r: 1 }))
 const CHECK_ICON = icon(14, path('M20 6 9 17l-5-5'))
 const TAG_ICON = icon(16, path('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z'), h('circle', { key: 'c', cx: 7.5, cy: 7.5, r: 1.5 }))
+const SMALL_TAG_ICON = icon(14, path('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z'), h('circle', { key: 'c', cx: 7.5, cy: 7.5, r: 1.5 }))
+const DASH_ICON = icon(14, path('M5 12h14'))
+const BOX_CHECK = icon(10, path('M20 6 9 17l-5-5'))
+const BOX_DASH = icon(10, path('M6 12h12'))
 const archiveIcon = (size) => icon(size, h('rect', { key: 'r', x: 2, y: 3, width: 20, height: 5, rx: 1 }), path('M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4'))
 
 // ---------------------------------------------------------------- stylesheet
@@ -82,6 +86,9 @@ const STYLES = `
 @media (hover:none){.mtg-chip .mtg-more{opacity:1}}
 .mtg-pill:hover{filter:brightness(0.97)}
 .mtg-plain:focus-visible,.mtg-hover:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:1px}
+.mtg-row .mtg-check{opacity:0}
+.mtg-row:hover .mtg-check,.mtg-row:focus-within .mtg-check,.mtg-selecting .mtg-check,.mtg-check[aria-checked=true]{opacity:1}
+@media (hover:none){.mtg-row .mtg-check{opacity:1}}
 `
 const STYLE_ID = 'mission-tags-styles'
 
@@ -181,21 +188,63 @@ function More({ count, label, onClick, pressed, buttonRef, small }) {
   return h('button', { ref: buttonRef, type: 'button', className: 'mtg-plain', style: { ...S.plain, ...style }, 'aria-label': label, 'aria-haspopup': 'dialog', onClick }, text)
 }
 
-/** One line of a tag list in a popover: dot, name, check mark; the whole line toggles. */
+/**
+ * One line of a tag list in a popover: dot, name, check mark; the whole line toggles.
+ * `checked: 'mixed'` (a tag on some of the picked rows) shows a dash.
+ */
 function TagOption({ tag, checked, disabled, onToggle }) {
+  const mixed = checked === 'mixed'
   return h(
     'button',
     {
       type: 'button',
       className: 'mtg-hover',
       style: { ...S.plain, ...S.line, gap: 8, width: '100%', height: 26, padding: '0 6px', borderRadius: 4, fontSize: 12, opacity: disabled ? 0.6 : 1 },
-      'aria-pressed': !!checked,
+      'aria-pressed': mixed ? 'mixed' : !!checked,
       disabled,
       onClick: onToggle,
     },
     dot(tag.color, 8),
     h('span', { style: { ...S.ellipsis, flex: 1 } }, tag.name),
-    h('span', { style: { width: 14, display: 'inline-flex', color: FG } }, checked ? CHECK_ICON : null),
+    h('span', { style: { width: 14, display: 'inline-flex', color: mixed ? MUTED : FG } }, mixed ? DASH_ICON : checked ? CHECK_ICON : null),
+  )
+}
+
+/**
+ * Small selection box drawn with theme tokens (the kit has no checkbox). `checked` is
+ * true, false or 'mixed'. It stays invisible until its row is hovered or focused, or a
+ * selection is under way (`mtg-check`, see STYLES).
+ */
+function CheckBox({ checked, label, onClick }) {
+  const mixed = checked === 'mixed'
+  const filled = mixed || checked === true
+  return h(
+    'button',
+    {
+      type: 'button',
+      role: 'checkbox',
+      className: 'mtg-check mtg-plain',
+      'aria-checked': mixed ? 'mixed' : !!checked,
+      'aria-label': label,
+      title: label,
+      // Shift+click must not select the text of the rows in between.
+      onMouseDown: (e) => e.shiftKey && e.preventDefault(),
+      onClick,
+      style: {
+        ...S.plain,
+        width: 14,
+        height: 14,
+        flex: 'none',
+        borderRadius: 3,
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        color: 'hsl(var(--primary-foreground))',
+        background: filled ? 'hsl(var(--primary))' : 'hsl(var(--background))',
+        boxShadow: filled ? 'none' : 'inset 0 0 0 1px hsl(var(--muted-foreground) / 0.55)',
+      },
+    },
+    mixed ? BOX_DASH : checked === true ? BOX_CHECK : null,
   )
 }
 
@@ -407,7 +456,7 @@ function TagBar({ tags, selected, onToggle, match, onMatch }) {
   )
 }
 
-function Row({ tab, item, onOpen }) {
+function Row({ tab, item, onOpen, picked, onPick }) {
   const title = item.title || t('list.untitled')
   const when = formatRelativeTime(tab === 'tasks' ? (item.updated_at ?? item.created_at) : item.started_at)
   const meta = [item.agent ?? t('list.noAgent'), when, item.status, item.archived ? t('list.archived') : null].filter(Boolean).join(' · ')
@@ -415,13 +464,14 @@ function Row({ tab, item, onOpen }) {
   const others = (item.tags ?? []).slice(shown.length).map((x) => x.name).join(', ')
   return h(
     'li',
-    null,
+    { className: 'mtg-row', style: { ...S.line, gap: 2, paddingLeft: 4, borderRadius: 6, background: picked ? 'hsl(var(--muted))' : undefined } },
+    h(CheckBox, { checked: !!picked, label: t('bulk.selectRow', { title }), onClick: (e) => onPick(item, !!e?.shiftKey) }),
     h(
       'button',
       {
         type: 'button',
         className: 'mtg-hover',
-        style: { ...S.plain, display: 'flex', flexDirection: 'column', gap: 2, width: '100%', padding: '4px 6px', borderRadius: 6, opacity: item.archived ? 0.6 : 1 },
+        style: { ...S.plain, display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0, padding: '4px 6px 4px 4px', borderRadius: 6, opacity: item.archived ? 0.6 : 1 },
         title,
         onClick: () => onOpen(item),
       },
@@ -434,6 +484,23 @@ function Row({ tab, item, onOpen }) {
         rest ? h(More, { key: 'more', count: rest, label: t('list.moreTags', { names: others }), small: true }) : null,
       ),
     ),
+  )
+}
+
+/**
+ * Takes the place of the tabs and search line while rows are picked: "N selected", Tag
+ * (opens the tag panel), Archive / Unarchive (missions only) and ✕ (Escape does the same).
+ */
+function SelectionBar({ count, tab, busy, tagRef, tagOpen, onTag, archiveTo, onArchive, onClear }) {
+  return h(
+    'div',
+    { role: 'group', 'aria-label': t('bulk.bar'), style: { ...S.line, gap: 2, height: 26, minWidth: 0, flex: '1 1 100%' } },
+    h('span', { role: 'status', style: { ...S.ellipsis, flex: 1, fontSize: 12, fontWeight: 500, paddingLeft: 2 } }, t('bulk.count', { count })),
+    h(IconButton, { label: t('bulk.tag'), buttonRef: tagRef, expanded: tagOpen, onClick: busy ? undefined : onTag }, SMALL_TAG_ICON),
+    tab === 'missions'
+      ? h(IconButton, { label: archiveTo ? t('bulk.archive') : t('bulk.unarchive'), pressed: !archiveTo, onClick: busy ? undefined : onArchive }, archiveIcon(14))
+      : null,
+    h(IconButton, { label: t('bulk.clear'), onClick: onClear }, CLOSE_ICON),
   )
 }
 
@@ -752,18 +819,17 @@ function useMissionState(states, missionId) {
 
 /**
  * Narrow tag panel: every tag on one clickable line (dot, name, check), then one
- * "New tag…" field with its colour dot. Enter creates the tag and puts it on the mission.
+ * "New tag…" field with its colour dot. Enter creates the tag and hands it to `onCreated`.
+ * Shared by the chat's Tag button (one mission) and the widget's selection bar (many rows):
+ * `stateOf(tagId)` gives true, false or 'mixed'; `onToggle(tag)` writes.
  */
-function TagControl({ states, call, missionId }) {
-  const { value } = useMissionState(states, missionId)
-  const [open, setOpen] = React.useState(false)
+function TagPanel({ open, onClose, anchorRef, call, label, tab = 'missions', stateOf, onToggle, onCreated }) {
   const [all, setAll] = React.useState([])
   const [name, setName] = React.useState('')
   const [color, setColor] = React.useState(DEFAULT_NEW_COLOR)
   const [colors, setColors] = React.useState(false)
   const [error, setError] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const anchor = React.useRef(null)
 
   const loadTags = () =>
     call('tags')
@@ -775,7 +841,6 @@ function TagControl({ states, call, missionId }) {
     else setColors(false)
   }, [open])
 
-  const current = (value?.tags ?? []).map((x) => x.id)
   const run = async (fn) => {
     setBusy(true)
     setError('')
@@ -787,7 +852,6 @@ function TagControl({ states, call, missionId }) {
       setBusy(false)
     }
   }
-  const toggle = (id) => run(() => states.setTags(missionId, toggleId(current, id)))
   const create = (e) => {
     e.preventDefault()
     if (busy) return
@@ -813,66 +877,84 @@ function TagControl({ states, call, missionId }) {
       setColors(false)
       if (tag) {
         setAll((cur) => [...cur, tag])
-        await states.setTags(missionId, [...current, tag.id])
+        await onCreated(tag)
       }
     })
   }
 
   return h(
+    AnchoredPopover,
+    { open, onClose, anchorRef, placement: 'below', label, width: 240, sheet: true },
+    h(
+      'div',
+      { style: { ...S.popover, padding: 4, gap: 4 } },
+      all.length
+        ? h(
+            'div',
+            { style: { display: 'flex', flexDirection: 'column', maxHeight: 240, overflowY: 'auto' } },
+            sortTags(all, tab).map((tag) => h(TagOption, { key: tag.id, tag, checked: stateOf(tag.id), disabled: busy, onToggle: () => run(() => onToggle(tag)) })),
+          )
+        : h('span', { style: { ...S.note, padding: '4px 6px' } }, t('chat.noTags')),
+      h(
+        'form',
+        { style: { ...S.line, gap: 6, padding: '4px 4px 2px', borderTop: all.length ? HAIRLINE : 'none' }, onSubmit: create },
+        h('button', {
+          type: 'button',
+          className: 'mtg-plain',
+          'aria-label': t('chat.newColor'),
+          'aria-expanded': colors,
+          title: t('chat.newColor'),
+          onClick: () => setColors((v) => !v),
+          style: { ...S.plain, width: 14, height: 14, borderRadius: 999, background: color, flex: 'none', boxShadow: colors ? `0 0 0 2px hsl(var(--background)), 0 0 0 3.5px ${color}` : 'none' },
+        }),
+        h(Input, {
+          value: name,
+          maxLength: 120,
+          placeholder: t('chat.newName'),
+          'aria-label': t('chat.newName'),
+          onChange: (e) => setName(e.target.value),
+          style: { ...S.field, flex: 1, minWidth: 0 },
+        }),
+      ),
+      colors
+        ? h(
+            'div',
+            { style: { padding: '2px 4px 4px 24px' } },
+            h(Palette, {
+              value: color,
+              label: t('chat.newColor'),
+              onPick: (c) => {
+                setColor(c)
+                setColors(false)
+              },
+            }),
+          )
+        : null,
+      error ? h('div', { role: 'alert', style: { ...S.note, padding: '0 6px 4px', color: 'hsl(var(--destructive))' } }, error) : null,
+    ),
+  )
+}
+
+/** The chat's Tag button: the tag panel over the one mission of the conversation. */
+function TagControl({ states, call, missionId }) {
+  const { value } = useMissionState(states, missionId)
+  const [open, setOpen] = React.useState(false)
+  const anchor = React.useRef(null)
+  const current = (value?.tags ?? []).map((x) => x.id)
+  return h(
     React.Fragment,
     null,
     h('span', { ref: anchor, style: { display: 'inline-flex' } }, h(MessageActionButton, { label: t('chat.tag'), pressed: open, active: current.length > 0, onClick: () => setOpen((v) => !v) }, TAG_ICON)),
-    h(
-      AnchoredPopover,
-      { open, onClose: () => setOpen(false), anchorRef: anchor, placement: 'below', label: t('chat.tagTitle'), width: 240, sheet: true },
-      h(
-        'div',
-        { style: { ...S.popover, padding: 4, gap: 4 } },
-        all.length
-          ? h(
-              'div',
-              { style: { display: 'flex', flexDirection: 'column', maxHeight: 240, overflowY: 'auto' } },
-              sortTags(all, 'missions').map((tag) => h(TagOption, { key: tag.id, tag, checked: current.includes(tag.id), disabled: busy, onToggle: () => toggle(tag.id) })),
-            )
-          : h('span', { style: { ...S.note, padding: '4px 6px' } }, t('chat.noTags')),
-        h(
-          'form',
-          { style: { ...S.line, gap: 6, padding: '4px 4px 2px', borderTop: all.length ? HAIRLINE : 'none' }, onSubmit: create },
-          h('button', {
-            type: 'button',
-            className: 'mtg-plain',
-            'aria-label': t('chat.newColor'),
-            'aria-expanded': colors,
-            title: t('chat.newColor'),
-            onClick: () => setColors((v) => !v),
-            style: { ...S.plain, width: 14, height: 14, borderRadius: 999, background: color, flex: 'none', boxShadow: colors ? `0 0 0 2px hsl(var(--background)), 0 0 0 3.5px ${color}` : 'none' },
-          }),
-          h(Input, {
-            value: name,
-            maxLength: 120,
-            placeholder: t('chat.newName'),
-            'aria-label': t('chat.newName'),
-            onChange: (e) => setName(e.target.value),
-            style: { ...S.field, flex: 1, minWidth: 0 },
-          }),
-        ),
-        colors
-          ? h(
-              'div',
-              { style: { padding: '2px 4px 4px 24px' } },
-              h(Palette, {
-                value: color,
-                label: t('chat.newColor'),
-                onPick: (c) => {
-                  setColor(c)
-                  setColors(false)
-                },
-              }),
-            )
-          : null,
-        error ? h('div', { role: 'alert', style: { ...S.note, padding: '0 6px 4px', color: 'hsl(var(--destructive))' } }, error) : null,
-      ),
-    ),
+    h(TagPanel, {
+      open,
+      onClose: () => setOpen(false),
+      anchorRef: anchor,
+      call,
+      label: t('chat.tagTitle'),
+      stateOf: (id) => current.includes(id),
+      onToggle: (tag) => states.setTags(missionId, toggleId(current, tag.id)),
+      onCreated: (tag) => states.setTags(missionId, [...current, tag.id]),
+    }),
   )
 }
 
@@ -922,6 +1004,13 @@ export function apply(ctx) {
     const [tick, setTick] = React.useState(0)
     const latest = React.useRef(0)
     const gear = React.useRef(null)
+    // Bulk selection (rows picked with their box), distinct from `selected` (the tag filter).
+    const [picks, setPicks] = React.useState(NO_SELECTION)
+    const [bulkTags, setBulkTags] = React.useState(false)
+    const [bulkBusy, setBulkBusy] = React.useState(false)
+    const [notice, setNotice] = React.useState('')
+    const bulkTagRef = React.useRef(null)
+    const rootRef = React.useRef(null)
 
     // Debounce the search box: one request per pause, not per key.
     React.useEffect(() => {
@@ -962,12 +1051,62 @@ export function apply(ctx) {
         .catch(() => mine === latest.current && setStatus('error'))
     }, [tab, selected, match, q, archives, tick])
 
+    // A picked row that leaves the list (filter, archive) leaves the selection: a bulk
+    // action never reaches a row the person cannot see.
+    React.useEffect(() => {
+      setPicks((cur) => keepListed(cur, items))
+    }, [items])
+
+    const clearPicks = () => {
+      setPicks(NO_SELECTION)
+      setBulkTags(false)
+    }
+    const pickedItems = items.filter((item) => picks.ids.includes(item.id))
+    const order = items.map((item) => item.id)
+    const pick = (item, shift) => setPicks((cur) => ({ ids: pickRange(order, cur.ids, cur.anchor, item.id, shift), anchor: item.id }))
+    const pickAll = () => setPicks((cur) => ({ ids: toggleVisible(order, cur.ids), anchor: null }))
+
+    /** One bulk request for the picked rows; the answer is applied to the list in place. */
+    const runBulk = async (body) => {
+      if (bulkBusy) return
+      setBulkBusy(true)
+      setNotice('')
+      const kind = tab === 'tasks' ? 'tasks' : 'missions'
+      try {
+        const res = await call(`${kind}/bulk`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+        setItems((cur) => applyBulk(cur, Array.isArray(res?.updated) ? res.updated : [], { hideArchived: kind === 'missions' && !archives }))
+        const skipped = Array.isArray(res?.skipped) ? res.skipped.length : 0
+        if (skipped) setNotice(kind === 'tasks' ? t('bulk.skippedTasks', { count: skipped }) : t('bulk.skippedMissions', { count: skipped }))
+        // Tag counts feed the filter bar; the list itself is not reloaded.
+        call('tags')
+          .then((b) => Array.isArray(b?.tags) && setTags(b.tags))
+          .catch(() => {})
+      } catch {
+        setNotice(t('errors.unavailable'))
+      } finally {
+        setBulkBusy(false)
+      }
+    }
+    const archiveTo = bulkArchiveTo(pickedItems)
+    const onRootKey = (e) => {
+      // Escape inside the widget (a popover's own Escape, in a portal, is not inside it).
+      if (e.key !== 'Escape' || !picks.ids.length || e.defaultPrevented) return
+      if (rootRef.current && !rootRef.current.contains(e.target)) return
+      e.preventDefault()
+      clearPicks()
+    }
+    const changeTab = (next) => {
+      if (next !== tab) clearPicks()
+      setTab(next)
+    }
+
     const patchRule = (kind, patch) =>
       call(`rules/${kind}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) })
         .then((body) => body?.rule && setRules((cur) => cur.map((r) => (r.kind === kind ? body.rule : r))))
         .catch(() => setStatus('error'))
 
     const applyFilter = (filter) => {
+      clearPicks()
       const s = stateOfView(filter)
       setSelected(pruneIds(s.selected, tags)) // a tag deleted since the view was saved is dropped
       setMatch(s.match)
@@ -1000,17 +1139,29 @@ export function apply(ctx) {
         { title: t('widget.title'), actions, className },
         h(
           'div',
-          { style: S.root },
+          { ref: rootRef, className: picks.ids.length ? 'mtg-selecting' : undefined, style: S.root, onKeyDown: onRootKey },
           h(Views, { views, current: currentFilter, onApply: applyView, onReset: () => applyFilter(NO_FILTER), call, onChange: setViews }),
-          h(
-            'div',
-            { style: { ...S.wrap, gap: 6 } },
-            h(Tabs, { tab, onChange: setTab }),
-            h(SearchBox, { value: text, onChange: setText }),
-            tab === 'missions'
-              ? h(IconButton, { label: archives ? t('filter.hideArchives') : t('filter.showArchives'), pressed: archives, onClick: () => setArchives((v) => !v) }, archiveIcon(14))
-              : null,
-          ),
+          picks.ids.length
+            ? h(SelectionBar, {
+                count: picks.ids.length,
+                tab,
+                busy: bulkBusy,
+                tagRef: bulkTagRef,
+                tagOpen: bulkTags,
+                onTag: () => setBulkTags((v) => !v),
+                archiveTo,
+                onArchive: () => runBulk({ ids: picks.ids, archive: archiveTo }),
+                onClear: clearPicks,
+              })
+            : h(
+                'div',
+                { style: { ...S.wrap, gap: 6 } },
+                h(Tabs, { tab, onChange: changeTab }),
+                h(SearchBox, { value: text, onChange: setText }),
+                tab === 'missions'
+                  ? h(IconButton, { label: archives ? t('filter.hideArchives') : t('filter.showArchives'), pressed: archives, onClick: () => setArchives((v) => !v) }, archiveIcon(14))
+                  : null,
+              ),
           h(TagBar, { tags: bar, selected, onToggle: (id) => setSelected((cur) => toggleId(cur, id)), match, onMatch: setMatch }),
           status === 'error'
             ? h('div', { role: 'alert', style: S.note }, t('errors.unavailable'))
@@ -1019,12 +1170,33 @@ export function apply(ctx) {
               : h(
                   React.Fragment,
                   null,
-                  h('div', { role: 'status', style: S.note }, t('list.count', { count: items.length })),
+                  h(
+                    'div',
+                    { className: 'mtg-row', style: { ...S.line, gap: 6, margin: '0 -2px' } },
+                    items.length ? h(CheckBox, { checked: visibleState(order, picks.ids), label: t('bulk.selectAll'), onClick: pickAll }) : null,
+                    h('span', { role: 'status', style: S.note }, t('list.count', { count: items.length })),
+                  ),
+                  notice ? h('div', { role: 'status', style: S.note }, notice) : null,
                   items.length
-                    ? h('ul', { style: { listStyle: 'none', margin: '0 -6px', padding: 0, display: 'flex', flexDirection: 'column', gap: 1 } }, items.map((item) => h(Row, { key: item.id, tab, item, onOpen: open })))
+                    ? h(
+                        'ul',
+                        { style: { listStyle: 'none', margin: '0 -6px', padding: 0, display: 'flex', flexDirection: 'column', gap: 1 } },
+                        items.map((item) => h(Row, { key: item.id, tab, item, onOpen: open, picked: picks.ids.includes(item.id), onPick: pick })),
+                      )
                     : h('div', { style: S.note }, filtering ? t('list.empty') : t('list.emptyAll')),
                   truncated ? h('div', { style: S.note }, t('list.truncated')) : null,
                 ),
+          h(TagPanel, {
+            open: bulkTags && picks.ids.length > 0,
+            onClose: () => setBulkTags(false),
+            anchorRef: bulkTagRef,
+            call,
+            label: t('bulk.tagTitle'),
+            tab,
+            stateOf: (id) => tagState(pickedItems, id),
+            onToggle: (tag) => runBulk(bulkTagBody(picks.ids, tagState(pickedItems, tag.id), tag.id)),
+            onCreated: (tag) => runBulk({ ids: picks.ids, addTagIds: [tag.id] }),
+          }),
           h(
             AnchoredPopover,
             { open: settings, onClose: () => setSettings(false), anchorRef: gear, placement: 'below', label: t('rules.title'), width: 264, sheet: true },
