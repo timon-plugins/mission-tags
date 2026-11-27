@@ -441,6 +441,20 @@ la raison « à relancer sur Opus », sans bricoler.
     hors bac à sable) ; `git -c commit.gpgsign=false`. Les re-signer si besoin.
   - `timon plugin check` non relancé : ni manifeste ni dépendance changés ; aucun nom propre ajouté au paquet.
   - **Non vérifié** (pas de navigateur pour la mission) : le rendu réel → recette R29-R34.
+- **`dev-instance.sh approve` (fait, 2026-11-27, branche `timon/task/74be86dd-…`, un commit script + test, un
+  commit de doc)** : après Timon 0.1.9 → 0.1.10, `start` mourait sur `PackagedCliUpdatePendingError`, dont le conseil
+  (`timon update apply` / `approve`) vise la Timon principale.
+  - Nouvelle sous-commande `approve` ; `start` contrôle l'approbation avant le daemon (code 75, rien d'écrit). La
+    logique reprend `updateNeedsApproval` / `approveDataUpdate` de `dist/data-version.js` (lu dans le paquet 0.1.10
+    installé), exécutée par le Node de Timon. Aucun appel à `timon update …`. Détail : D18.
+  - Garde du dossier renforcé : chemin physique (liens résolus, même pour un dossier pas encore créé) et `..` refusé.
+  - Tests : **100/100 verts** ; nouveau `test/dev-instance.test.mjs` (7 cas) qui lance le script avec un faux paquet
+    Timon (`cli/timon` qui échoue s'il est appelé, Node réel, `package.json` 0.1.10, faux daemon) et un faux `HOME`.
+    Vérifié en échec sans le contrôle de `start` (3 cas) et sans le garde par chemin physique (1 cas).
+  - Vérifié aussi avec le vrai runtime 0.1.10 et un dossier jetable sous `/tmp` (`data-version` 0.1.0, `timon.db`
+    vide) : `start` → 75 et le message ; `approve` → fichier écrit, mode 600. `start` après approbation **non lancé**
+    avec le vrai runtime (il démarrerait un daemon) : prouvé avec le faux daemon du test. Le `$TMPDIR` d'une mission
+    est sous `~/.timon` : le script le refuse, à raison.
 
 - **Actions groupées (faite, 2026-11-27, branche `timon/task/a64adc46-…`, commits `80f7ae6` (routes), `a3dc1e9`
   (widget), + ce commit de doc)** :
@@ -699,6 +713,19 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
     `confirmAction` (non destructif : rien n'est perdu), Supprimer = rouge + `confirmAction` destructif. Les erreurs
     reprennent les messages du panneau Tag (`chat.error.*`). Après chaque geste, le widget recharge tags et liste.
     Import : la réponse 400 affiche « format non pris en charge », 413 « fichier trop volumineux ».
+- **D18 — 2026-11-27, outillage — approbation de mise à jour de l'instance de dev.** `scripts/dev-instance.sh approve`
+  écrit lui-même `update-approval.json` dans le dossier de dev ; `start` sort en 75 (le code de redémarrage de Timon,
+  `RESTORE_EXIT_CODE`, et `EX_TEMPFAIL`) au lieu de laisser le daemon échouer. Choix :
+  - **Règle copiée, pas importée** : ~40 lignes de JS dans le script reprennent `updateNeedsApproval` et
+    `compareVersions` (semver, pré-versions). Écarté : importer `dist/data-version.js` (charge `better-sqlite3` et des
+    modules internes, se casserait au moindre déplacement) ; `timon update approve` (vise `~/.timon` sans `TIMON_HOME`,
+    et même avec, `apply` toucherait le service principal).
+  - **`timon.db` présent sans `data-version`** : traité comme une version antérieure (c'est la règle de Timon, « legacy
+    0.1.0 ») → `start` bloque, `approve` approuve. **Pas de `timon.db`** : rien à approuver, `start` continue.
+  - **Version illisible** (ni semver d'un côté ni de l'autre) : `start` bloque comme Timon, mais `approve` refuse
+    (code 65) plutôt que d'approuver à l'aveugle. Cas jamais vu ; à trancher à la main s'il arrive.
+  - Une approbation qui nomme une autre version ne compte pas ; `approve` déjà fait ne réécrit pas le fichier.
+  - `start` n'approuve jamais tout seul : l'approbation reste un geste explicite (elle déclenche copie + migration).
 
 ## Cahier de recette
 
@@ -726,6 +753,16 @@ Rempli phase après phase, finalisé en phase 6. C'est ce que l'utilisateur lit 
 5. Toutes les commandes `timon` vers l'instance de dev demandent les deux variables :
    `TIMON_HOME=~/.timon-dev/mission-tags TIMON_API=http://127.0.0.1:3210` (`sh scripts/dev-instance.sh env`
    les affiche).
+6. **Après une mise à jour de Timon (constaté 0.1.9 → 0.1.10, 2026-11-27) : approuver les données de dev.**
+   La nouvelle version n'ouvre pas des données écrites par l'ancienne sans approbation. `start` le détecte
+   **avant** de lancer le daemon : il affiche les deux versions, la commande à lancer, et sort avec le code **75**
+   sans rien écrire. Lancer alors `sh scripts/dev-instance.sh approve` : il affiche la version installée et
+   celle de `~/.timon-dev/mission-tags/data-version`, et n'écrit `update-approval.json` dans ce dossier
+   (`{ "version": "0.1.10", "approvedAt": <ms> }`) que si la version installée est plus récente. Puis relancer
+   `start` : Timon copie les données dans `backups/pre-0.1.10/`, puis les migre. **Ne jamais lancer
+   `timon update apply` ni `timon update approve`** (ce que propose le message d'erreur de Timon) : sans
+   `TIMON_HOME`, ils visent la Timon principale, et `apply` relance son service. Le script refuse
+   `~/.timon`, ce qui est dessous, un lien qui y mène et tout chemin contenant `..` (code 64).
 
 ### Phase 1 — ce que les tests automatiques prouvent déjà (pas à refaire à la main)
 CRUD des tags (nom, couleur, doublon sans casse → 409), CRUD et ordre des vues, règles par défaut puis
