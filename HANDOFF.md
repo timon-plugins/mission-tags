@@ -442,6 +442,36 @@ la raison « à relancer sur Opus », sans bricoler.
   - `timon plugin check` non relancé : ni manifeste ni dépendance changés ; aucun nom propre ajouté au paquet.
   - **Non vérifié** (pas de navigateur pour la mission) : le rendu réel → recette R29-R34.
 
+- **Gestion des tags + export/import (faite, 2026-11-27, branche `timon/task/f00e168b-…`, commits `dc7b8a3`
+  (serveur), `e98ce58` (interface), + ce commit de doc)** :
+  - Migration **`004-tag-aliases.sql`** (`tag_aliases(user_id, name_lower, tag_id, created_at)`). La tâche
+    parallèle « actions groupées » (branche `timon/task/a64adc46-…`) n'ajoute pas de migration : 004 est libre.
+  - `lib/transfer.js` (nouveau, appelé par `createStore`) : `mergeTag`, `exportData`, `importData`, plus
+    `parseExport` / `importTargets` (purs). `lib/store.js` : `findTagId` (nom, sinon alias), `ensureTag` passe
+    par lui (une règle réutilise la cible d'un alias), `listTags` renvoie `aliases`, `createTag`/`updateTag`
+    reprennent un nom à un alias, `deleteTag` supprime les alias du tag.
+  - Routes : `POST /tags/:id/merge`, `GET /export`, `POST /import` (`lib/routes.js`, bloc groupé après
+    `deleteTag`). Aucune nouvelle permission.
+  - Interface (`src/client.js`, composants `TagManager` et `DataLine` groupés avant « chat buttons ») : section
+    « Tags » et ligne « Données » dans le popover de l'engrenage, sous les règles. `src/logic.js` :
+    `exportFileName`, `mergeTargets`, `readExport`. Clés `manage.*` et `data.*` en/fr. `lib/client.js` rebâti.
+  - Limite de taille : lue dans le daemon 0.1.9 (`dist/kernel/body-parser.js`, `plugins/route-body-limit.js`) :
+    25 MB pour une route de plugin avec session, 64 KB seulement pour les `publicPaths`. Import en une requête,
+    documenté dans le README ; plafonds propres : 5 000 tags/vues, 100 000 lignes par liste.
+  - Tests : **112/112 verts** (`npm test`, PATH asdf). Nouveaux : `test/merge.test.mjs` (affectations, priorité des
+    sources, vues, exclusions, alias réutilisé par une règle et suivi d'une 2ᵉ fusion, alias rendu par un vrai tag,
+    erreurs 400/404, isolation A/B), `test/transfer.test.mjs` (contenu de l'export, export → import sur un compte vide
+    = même état, import rejoué = idempotent, couleur locale gardée, missions inconnues/d'un autre compte ignorées,
+    exclusion locale respectée, formats refusés sans écriture), `test/manage-ui.test.mjs` (helpers purs, clés en/fr),
+    `client-load` rend le gestionnaire dans chacun de ses modes (renommer, couleur, fusion).
+  - Commits non signés (`-c commit.gpgsign=false`, même raison qu'à la refonte UI).
+  - **Conflits attendus au merge avec la tâche « actions groupées »** : `src/client.js`, `lib/client.js`, `lib/routes.js`
+    (tableau `table`), `locales/*.json` (fin de fichier), `test/entry.test.mjs` (liste des routes),
+    `test/client-load.test.mjs` (fin de fichier). Ajouts groupés de part et d'autre : garder les deux côtés, puis
+    `npm run build` pour `lib/client.js`.
+  - **Non vérifié** (pas de navigateur) : le rendu réel, le téléchargement du fichier, le sélecteur de fichier,
+    le dialogue `confirmAction` sans bouton « destructive » pour la fusion → recette R35-R39.
+
 ## Journal des décisions
 
 Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives écartées, justification.
@@ -587,6 +617,36 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
     avec sa pastille de couleur ; Entrée crée et coche. Plus de bouton « Ajouter ».
   - `handle ?? poignee` rendu dans les actions de la `Tile` (API 17 / avant). `apiVersion` reste 15 : `handle` est
     simplement absent sur une Timon plus ancienne.
+
+- **D17 — 2026-11-27, gestion des tags — fusion, alias, export/import.** Tous réversibles.
+  - **Fusion** `POST /tags/:id/merge { intoId }` : une affectation déplacée garde sa source ; quand les deux tags sont
+    sur le même élément, la plus forte reste (D5 : user > agent > inherited > rule). Les vues remplacent l'id (sans
+    doublon). Les exclusions D8 de la source passent sur la cible, **sauf** sur un élément qui porte désormais la cible
+    (jamais une exclusion à côté du tag qu'elle exclut). La cible garde nom, couleur et kind. Le tout en une transaction.
+  - **Alias** (migration 004) : le nom de la source (en minuscules) et les alias qu'elle avait déjà pointent vers la
+    cible. `ensureTag` (règles projet/agent, feature de l'agent, héritage) les suit : une règle ne recrée pas le nom
+    fusionné. Un vrai tag gagne toujours : créer ou renommer un tag avec ce nom supprime l'alias (écarté : refuser ce
+    nom en 409, surprenant pour l'utilisateur qui ne voit pas les alias). Supprimer la cible supprime ses alias. Les
+    alias sont visibles dans `GET /tags` (`aliases`) mais l'interface ne les montre pas encore (pas demandé).
+  - **Export** : tags par nom (jamais d'id), ordre déterministe ; contient aussi `exclusions` (sinon un import
+    remettrait des tags retirés à la main) et `rules` (seulement celles que le compte a modifiées).
+  - **Import `mode: 'merge'`** (seul mode) : ajoute, ne supprime ni ne renomme jamais. Tag rapproché par nom sans casse
+    (ou par alias local) → `merged`, couleur et kind locaux gardés ; sinon créé avec la couleur, le kind et la date de
+    l'export → `created`. Affectations, archives et exclusions : seulement pour les missions/tâches que `ctx.missions.get`
+    / `ctx.kanban.get` trouvent pour l'appelant (les autres, y compris celles d'un autre compte, sont comptées une fois
+    par id distinct dans `skipped`). Une affectation déjà là prend la source la plus forte (jamais affaiblie) ; une
+    affectation exclue ici (D8) n'est pas remise. `assigned` = affectations nouvelles. Vue de même nom (sans casse) :
+    son filtre est remplacé ; nouvelle vue sinon. Règle : une règle déjà modifiée ici est gardée (écarté : écraser les
+    réglages locaux). Alias : ajouté si le nom est libre ici. L'export entier est validé avant toute écriture (400
+    `unsupported_format` pour un format/version inconnus, 400 `invalid` avec l'entrée fautive sinon). Rejouer donne le
+    même état (test). Écarté : un mode `replace` (destructif, pas demandé).
+  - **Taille** : 25 MB côté daemon pour une route avec session (64 KB = routes publiques seulement) → pas de découpage.
+  - **Interface** : section « Tags » sous les règles dans le popover de l'engrenage (séparateur, pas d'onglet : moins de
+    code, popover déjà sur 264 px) ; liste bornée à 220 px avec défilement, popover `maxHeight: 560`. Renommer = champ en
+    place (Entrée, Échap), Couleur = palette sous la ligne, Fusionner = liste des autres tags sous la ligne puis
+    `confirmAction` (non destructif : rien n'est perdu), Supprimer = rouge + `confirmAction` destructif. Les erreurs
+    reprennent les messages du panneau Tag (`chat.error.*`). Après chaque geste, le widget recharge tags et liste.
+    Import : la réponse 400 affiche « format non pris en charge », 413 « fichier trop volumineux ».
 
 ## Cahier de recette
 
@@ -803,6 +863,37 @@ taguées (au moins 6 tags différents pour voir « +N »). Les étapes se font a
   + « Nouveau tag… » ; clic sur la pastille → 8 couleurs juste dessous ; taper un nom, Entrée → le tag est créé et
   coché ; un nom déjà pris → message rouge, rien créé. Pas de bordure lourde, pas de bouton « Créer ». L'icône
   Archiver à côté reste une icône seule (infobulle Archiver / Désarchiver).
+
+### Gestion des tags + export/import — à vérifier à la main (2026-11-27)
+**Ce que les tests prouvent déjà** : la fusion (affectations sans doublon, priorité des sources, vues, exclusions, alias
+réutilisé par une règle puis par une 2ᵉ fusion, alias effacé avec la cible, 400/404, isolation A/B) ; l'export (par nom,
+rien d'un autre compte) ; export puis import sur un compte vide = même état ; import rejoué = même état ; couleur locale
+gardée ; missions inconnues ou d'un autre compte ignorées et comptées ; exclusion locale respectée ; formats refusés sans
+rien écrire ; le gestionnaire se rend dans ses 3 modes ; clés en/fr complètes. **Le rendu réel n'est pas testé.**
+
+Prérequis : instance de dev démarrée (`sh scripts/dev-instance.sh start`, interface sur http://127.0.0.1:3220, compte créé
+à R1.3), le dépôt mergé dans `main` puis **page rechargée** (la migration 004 s'applique au rechargement du plugin :
+`TIMON_HOME=~/.timon-dev/mission-tags TIMON_API=http://127.0.0.1:3210 timon plugin list` → `active`, pas
+`skipped:migration`). Au moins 3 tags dont un tag projet `ACME-WEB` posé par une mission `[ACME-WEB] …` (R5).
+- **R35. Liste des tags.** Engrenage → sous les 3 règles, un séparateur puis « Tags » : une ligne par tag (point de
+  couleur, nom, `2·0` en gris = missions·tâches ; survol du compteur → « 2 missions, 0 tâche »). Survol d'une ligne →
+  « … » apparaît (au clavier : Tab). Rien ne déborde à 240 px.
+- **R36. Renommer, recolorer.** « … » → Renommer… → le nom devient un petit champ (focus dedans), taper « Web », Entrée →
+  le nom change partout (filtre, lignes du widget). Échap annule. Un nom déjà pris (autre casse) → message rouge, rien
+  changé. « … » → Couleur → 8 pastilles sous la ligne → clic → la couleur change aussitôt.
+- **R37. Fusionner.** Sur `ACME-WEB` : « … » → Fusionner dans… → la liste des autres tags apparaît sous la ligne → cliquer
+  « Web » → dialogue de Timon « Fusionner ACME-WEB dans Web ? — 1 mission et 0 tâche passeront à Web… » → Fusionner →
+  `ACME-WEB` disparaît, le compteur de Web augmente, une vue qui filtrait sur `ACME-WEB` filtre maintenant sur Web.
+  Puis renommer une mission en « [ACME-WEB] autre chose » → elle reçoit **Web**, pas un nouveau `ACME-WEB` (alias).
+  `http://127.0.0.1:3210/api/plugins/mission-tags/tags` → Web porte `"aliases": ["acme-web"]`.
+- **R38. Supprimer.** « … » → Supprimer (en rouge) → dialogue destructif « Supprimer le tag X ? Il quitte N missions et M
+  tâches… » → le tag disparaît des missions et du filtre.
+- **R39. Exporter / importer.** Ligne « Données » → Exporter → le navigateur télécharge `mission-tags-2026-MM-JJ.json`
+  (l'ouvrir : `"format": "mission-tags/v1"`, des noms de tags, aucun id de tag). Supprimer un tag, puis Importer… →
+  choisir ce fichier → « Import : 1 tags créés, … rapprochés, … affectations ajoutées, 0 éléments inconnus ignorés » et
+  le tag revient sur ses missions. Réimporter le même fichier → « 0 tags créés … 0 affectations ajoutées ». Importer un
+  autre fichier JSON (ex. `package.json`) → « Ce format d'export n'est pas pris en charge. » ; un fichier texte →
+  « Ce fichier n'est pas un export mission-tags. » Interface en français : aucun texte anglais.
 
 ## Brief d'une tâche de phase
 
