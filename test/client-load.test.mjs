@@ -146,3 +146,38 @@ for (const rel of ['lib/client.js', 'src/client.js']) {
     }
   })
 }
+
+/** Every `aria-label` drawn, through components, props and children. */
+function labels(node, out = new Set()) {
+  if (Array.isArray(node)) {
+    for (const n of node) labels(n, out)
+    return out
+  }
+  if (!node || typeof node !== 'object' || !('type' in node)) return out
+  if (typeof node.type === 'function') return labels(node.type({ ...node.props, children: node.children }), out)
+  if (typeof node.props['aria-label'] === 'string') out.add(node.props['aria-label'])
+  for (const value of Object.values(node.props)) labels(value, out)
+  return labels(node.children, out)
+}
+
+// Tag management (D17, 2026-11-27): the settings popover renders the tag list with each
+// inline editor open in turn (rename field, palette, merge list) and the Data line.
+for (const rel of ['lib/client.js', 'src/client.js']) {
+  test(`${rel} renders the tag manager in each of its modes and the data line`, async () => {
+    try {
+      const { calls, dispose } = runApply(await load(rel))
+      for (const mode of ['rename', 'color', 'merge']) {
+        // Every null state becomes "tag x1 open in <mode>": the manager draws that editor.
+        globalThis.__missionTagsSeed = (init) =>
+          Array.isArray(init) && init.length === 0 ? SAMPLE : init === 'loading' ? 'ready' : init === null ? { id: 'x1', mode, view: SAMPLE[0] } : init
+        const seen = render({ type: calls[0].component, props: {}, children: [] })
+        for (const host of ['DropdownMenuTrigger', 'Separator', 'input', 'Button']) assert.ok(seen.hosts.has(host), `${mode}: renders ${host}`)
+        // The translator stub returns the key: the editor of that mode is drawn under its label.
+        assert.ok(labels({ type: calls[0].component, props: {}, children: [] }).has(`manage.${mode}Label`), `${mode}: editor drawn`)
+      }
+      dispose()
+    } finally {
+      delete globalThis.__missionTagsSeed
+    }
+  })
+}
