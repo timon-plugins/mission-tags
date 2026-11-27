@@ -44,6 +44,24 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
   place; rows that could not be changed (deleted meanwhile) are counted in a short note.
 - **Settings** (gear) opens a panel: the on/off switch and colour (eight presets, or a hex value) of
   the three automatic tags, and how to attach the `mission-tags-feature` skill to an agent.
+- **Tags** (in the same panel, under the rules): one line per tag with its colour dot, its name and
+  its `missions·tasks` count in grey. Its **…** menu renames it in place (Enter), recolours it (the
+  eight presets), **merges it into** another tag (pick the target, then confirm "X missions and Y
+  tasks will move to Z"), or deletes it (in red, with a confirmation).
+- **Data**: **Export** downloads `mission-tags-YYYY-MM-DD.json` (every tag, assignment, archive,
+  exclusion, view and rule of your account); **Import…** picks such a file and merges it into your
+  account, then shows what it created, matched, added and skipped.
+
+Merging tag A into tag B moves every mission and task of A to B (no duplicate; where both were on one
+item, the stronger origin stays: yours, then the agent's, then inherited, then a rule's), points the
+views that used A at B, and deletes A. B keeps its colour and kind. A's name is remembered as an alias
+of B: a rule that would create A again (a project prefix, an agent name) puts B instead. Deleting B
+forgets that alias; creating or renaming a tag to A's name takes the name back.
+
+Importing never deletes or renames anything and can be run twice with the same result. Tags are
+matched by name (any case): an existing tag keeps its colour. Missions and tasks this installation
+does not know for you are skipped; a view of the same name takes the imported filter; a rule you
+already changed here is kept.
 
 Timon's own mission list on the left cannot be filtered by a plugin: archiving only hides a mission here.
 
@@ -100,10 +118,13 @@ Mounted by Timon under `/api/plugins/mission-tags/`, for a signed-in account onl
 
 | Method and path | Body / query | Answer |
 | --- | --- | --- |
-| `GET /tags` | | `{ tags: [{ id, name, color, kind, created_at, mission_count, task_count }] }` |
+| `GET /tags` | | `{ tags: [{ id, name, color, kind, created_at, mission_count, task_count, aliases: [names] }] }` |
 | `POST /tags` | `{ name, color: "#rrggbb", kind? }` | `201 { tag }`; `409` if the name exists (case-insensitive) |
 | `PATCH /tags/:id` | `{ name?, color? }` | `{ tag }` |
-| `DELETE /tags/:id` | | `204`; the tag leaves every mission and task |
+| `DELETE /tags/:id` | | `204`; the tag leaves every mission and task, its aliases go with it |
+| `POST /tags/:id/merge` | `{ intoId }` | Moves every assignment of `:id` to `intoId`, rewrites views and exclusions, leaves `:id`'s name as an alias, deletes `:id`. `{ tag }` (the target, counts updated); `400` if `intoId` = `:id`; `404` if either tag is not yours |
+| `GET /export` | | `{ format: "mission-tags/v1", exportedAt, tags, aliases, missionTags: [{ mission_id, tag, source }], taskTags, archives, exclusions, views, rules }`, tags named, never by id |
+| `POST /import` | `{ data: <export>, mode: "merge" }` | Merges an export in, never deletes. `{ created, merged, assigned, skipped }`; `400` on an unknown format or version, or a malformed entry (nothing written) |
 | `GET /missions` | `?tags=id1,id2&match=all\|any&q=text&archived=hide\|show\|only&view=id&limit=n` | `{ missions: [{ id, title, agent, status, started_at, ended_at, archived, archived_at, tags }], filter, window }` |
 | `GET /missions/:id` | | `{ mission_id, archived, archived_at, tags }` |
 | `PUT /missions/:id/tags` | `{ tagIds: [...] }` | Replaces the whole set. An automatic tag you leave out is removed and never put back; one you keep becomes yours. `{ mission_id, tags }` |
@@ -128,6 +149,11 @@ Without a tag or archive filter, `GET /missions` reads the most recent missions 
 
 A rule's colour applies to the tags it creates from then on; a tag that already exists keeps its own
 colour (recolour it with `PATCH /tags/:id`).
+
+Size of an import: Timon parses the body of a signed-in plugin route up to 25 MB (only the public
+`POST /agent/feature` is held to 64 KB), so a whole export goes in one request — a few thousand
+tagged missions weigh well under 1 MB. One import holds at most 5,000 tags and views and 100,000
+assignments, archives or exclusions per list.
 
 ## Install
 

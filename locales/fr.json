@@ -125,5 +125,42 @@
       "long": "Le nom est trop long (64 caractères au plus).",
       "exists": "Une vue de ce nom existe déjà."
     }
+  },
+  "manage": {
+    "title": "Tags",
+    "empty": "Aucun tag pour l'instant.",
+    "count": "{missions}·{tasks}",
+    "countLabel": "{missions}, {tasks}",
+    "missions": "{count, plural, one {# mission} other {# missions}}",
+    "tasks": "{count, plural, one {# tâche} other {# tâches}}",
+    "menu": "Gérer le tag {name}",
+    "rename": "Renommer…",
+    "renameLabel": "Nouveau nom de {name}",
+    "renameHint": "Entrée renomme, Échap annule.",
+    "color": "Couleur",
+    "colorLabel": "Couleur de {name}",
+    "merge": "Fusionner dans…",
+    "mergeLabel": "Fusionner {name} dans",
+    "mergeNone": "Aucun autre tag où fusionner.",
+    "mergeTitle": "Fusionner {from} dans {into} ?",
+    "mergeBody": "{missions} et {tasks} passeront à {into}. {from} est supprimé, et les tags automatiques nommés {from} utiliseront {into}.",
+    "mergeConfirm": "Fusionner",
+    "delete": "Supprimer",
+    "deleteTitle": "Supprimer le tag {name} ?",
+    "deleteBody": "Il quitte {missions} et {tasks}. Les vues gardent leurs autres tags."
+  },
+  "data": {
+    "title": "Données",
+    "export": "Exporter",
+    "exportLabel": "Télécharger tous les tags, affectations, archives et vues dans un fichier JSON",
+    "import": "Importer…",
+    "importLabel": "Ajouter à ce compte les tags d'un fichier d'export",
+    "importing": "Import en cours…",
+    "summary": "Import : {created} tags créés, {merged} rapprochés, {assigned} affectations ajoutées, {skipped} éléments inconnus ignorés.",
+    "error": {
+      "file": "Ce fichier n'est pas un export mission-tags.",
+      "format": "Ce format d'export n'est pas pris en charge.",
+      "large": "Le fichier est trop volumineux."
+    }
   }
 }

@@ -30,7 +30,7 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -504,7 +504,7 @@ function SelectionBar({ count, tab, busy, tagRef, tagOpen, onTag, archiveTo, onA
   )
 }
 
-function Settings({ rules, onChange }) {
+function Settings({ rules, onChange, tags, call, onTagsChanged }) {
   return h(
     'div',
     { style: { ...S.popover, gap: 10, padding: 10, fontSize: 12 } },
@@ -526,6 +526,10 @@ function Settings({ rules, onChange }) {
       )
     }),
     h('span', { style: S.note }, t('rules.intro')),
+    h(Separator, null),
+    h(TagManager, { tags: tags ?? [], call, onChanged: onTagsChanged }),
+    h(Separator, null),
+    h(DataLine, { call, onImported: onTagsChanged }),
     h(Separator, null),
     h('div', { style: S.note }, h('strong', { style: { color: FG, fontWeight: 500 } }, t('setup.title')), h('div', null, t('setup.body', { skill: FEATURE_SKILL }))),
   )
@@ -748,6 +752,245 @@ function Views({ views, current, onApply, onReset, call, onChange }) {
         error ? h('div', { role: 'alert', style: { ...S.note, color: 'hsl(var(--destructive))' } }, error) : null,
       ),
     ),
+  )
+}
+
+// ---------------------------------------------------------------- tag management and data (D17)
+
+const JSON_HEADERS = { 'content-type': 'application/json' }
+const countsOf = (tag) => ({ missions: t('manage.missions', { count: tag.mission_count ?? 0 }), tasks: t('manage.tasks', { count: tag.task_count ?? 0 }) })
+
+/** Asks before a gesture, in Timon's own dialog when the host has it. */
+async function confirmWith({ title, description, confirmLabel, destructive }) {
+  if (typeof confirmAction === 'function') return confirmAction({ title, description, confirmLabel, destructive })
+  return typeof window === 'undefined' || !window.confirm || window.confirm(`${title} ${description}`)
+}
+
+/**
+ * Every tag on one line: dot, name, "missions·tasks" in grey, and a "…" menu (shown on
+ * hover or focus) to rename it in place, recolour it, merge it into another or delete it.
+ */
+function TagManager({ tags, call, onChanged }) {
+  const [open, setOpen] = React.useState(null) // { id, mode: 'rename' | 'color' | 'merge' }
+  const [name, setName] = React.useState('')
+  const [error, setError] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const keepFocus = React.useRef(false) // rename chosen in the menu: the menu must not take the focus back
+  const sorted = mergeTargets(tags, null)
+
+  const run = async (fn) => {
+    setBusy(true)
+    setError('')
+    try {
+      await fn()
+    } catch (err) {
+      setError(String(err?.message) === '409' ? t('chat.error.exists') : t('errors.unavailable'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const close = () => {
+    setOpen(null)
+    setError('')
+  }
+  const choose = (tag, mode) => {
+    keepFocus.current = mode === 'rename'
+    setName(tag.name)
+    setError('')
+    // After the menu has closed and given its focus back, so the field keeps it.
+    setTimeout(() => setOpen((cur) => (cur?.id === tag.id && cur.mode === mode ? null : { id: tag.id, mode })), 0)
+  }
+  const done = () => {
+    close()
+    onChanged()
+  }
+  const patch = (tag, body) => run(async () => {
+    await call(`tags/${tag.id}`, { method: 'PATCH', headers: JSON_HEADERS, body: JSON.stringify(body) })
+    done()
+  })
+  const rename = (tag) => {
+    const v = validNewTag(name, tags.filter((x) => x.id !== tag.id))
+    if (v.error) return setError(t(`chat.error.${v.error}`))
+    if (v.name === tag.name) return close()
+    patch(tag, { name: v.name })
+  }
+  const merge = async (from, into) => {
+    const { missions, tasks } = countsOf(from)
+    const ok = await confirmWith({
+      title: t('manage.mergeTitle', { from: from.name, into: into.name }),
+      description: t('manage.mergeBody', { missions, tasks, from: from.name, into: into.name }),
+      confirmLabel: t('manage.mergeConfirm'),
+    })
+    if (!ok) return
+    run(async () => {
+      await call(`tags/${from.id}/merge`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ intoId: into.id }) })
+      done()
+    })
+  }
+  const remove = async (tag) => {
+    const { missions, tasks } = countsOf(tag)
+    const ok = await confirmWith({ title: t('manage.deleteTitle', { name: tag.name }), description: t('manage.deleteBody', { missions, tasks }), confirmLabel: t('manage.delete'), destructive: true })
+    if (!ok) return
+    run(async () => {
+      await call(`tags/${tag.id}`, { method: 'DELETE' })
+      done()
+    })
+  }
+
+  const row = (tag) => {
+    const mode = open?.id === tag.id ? open.mode : null
+    const { missions, tasks } = countsOf(tag)
+    const countLabel = t('manage.countLabel', { missions, tasks })
+    return h(
+      'div',
+      { key: tag.id, style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+      h(
+        'div',
+        { className: 'mtg-chip mtg-hover', style: { ...S.line, gap: 6, height: 24, padding: '0 2px 0 6px', borderRadius: 4, fontSize: 12 } },
+        dot(tag.color, 8),
+        mode === 'rename'
+          ? h(Input, {
+              autoFocus: true,
+              value: name,
+              maxLength: 120,
+              'aria-label': t('manage.renameLabel', { name: tag.name }),
+              onChange: (e) => setName(e.target.value),
+              onKeyDown: (e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  rename(tag)
+                } else if (e.key === 'Escape') {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  close()
+                }
+              },
+              style: { ...S.field, height: 22, flex: 1, minWidth: 0 },
+            })
+          : h('span', { style: { ...S.ellipsis, flex: 1 }, title: tag.name }, tag.name),
+        h('span', { style: { ...S.note, flex: 'none' }, title: countLabel, 'aria-label': countLabel }, t('manage.count', { missions: tag.mission_count ?? 0, tasks: tag.task_count ?? 0 })),
+        h(
+          DropdownMenu,
+          null,
+          h(
+            DropdownMenuTrigger,
+            { asChild: true },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'mtg-more mtg-plain',
+                disabled: busy,
+                'aria-label': t('manage.menu', { name: tag.name }),
+                style: { ...S.plain, width: 18, height: 18, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: MUTED, flex: 'none' },
+              },
+              MORE_ICON,
+            ),
+          ),
+          h(
+            DropdownMenuContent,
+            {
+              align: 'end',
+              sideOffset: 4,
+              style: { minWidth: 160, fontSize: 12 },
+              onCloseAutoFocus: (e) => {
+                if (!keepFocus.current) return
+                keepFocus.current = false
+                e.preventDefault()
+              },
+            },
+            h(DropdownMenuItem, { onSelect: () => choose(tag, 'rename') }, t('manage.rename')),
+            h(DropdownMenuItem, { onSelect: () => choose(tag, 'color') }, t('manage.color')),
+            h(DropdownMenuItem, { disabled: tags.length < 2, onSelect: () => choose(tag, 'merge') }, t('manage.merge')),
+            h(DropdownMenuSeparator, null),
+            h(DropdownMenuItem, { style: { color: 'hsl(var(--destructive))' }, onSelect: () => remove(tag) }, t('manage.delete')),
+          ),
+        ),
+      ),
+      mode === 'rename' ? h('span', { style: { ...S.note, paddingLeft: 20 } }, t('manage.renameHint')) : null,
+      mode === 'color'
+        ? h('div', { style: { padding: '2px 0 4px 20px' } }, h(Palette, { value: tag.color, label: t('manage.colorLabel', { name: tag.name }), onPick: (color) => patch(tag, { color }) }))
+        : null,
+      mode === 'merge'
+        ? h(
+            'div',
+            { role: 'group', 'aria-label': t('manage.mergeLabel', { name: tag.name }), style: { display: 'flex', flexDirection: 'column', margin: '0 0 4px 14px', paddingLeft: 4, borderLeft: HAIRLINE } },
+            mergeTargets(tags, tag.id).length
+              ? mergeTargets(tags, tag.id).map((into) => h(TagOption, { key: into.id, tag: into, checked: false, disabled: busy, onToggle: () => merge(tag, into) }))
+              : h('span', { style: S.note }, t('manage.mergeNone')),
+          )
+        : null,
+    )
+  }
+
+  return h(
+    'div',
+    { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+    h('strong', { style: { fontSize: 12, fontWeight: 600 } }, t('manage.title')),
+    sorted.length
+      ? h('div', { style: { display: 'flex', flexDirection: 'column', maxHeight: 220, overflowY: 'auto', margin: '0 -4px', padding: '0 4px' } }, sorted.map(row))
+      : h('span', { style: S.note }, t('manage.empty')),
+    error ? h('div', { role: 'alert', style: { ...S.note, color: 'hsl(var(--destructive))' } }, error) : null,
+  )
+}
+
+/** "Data" line: Export downloads the account's tagging as JSON; Import… merges a file in. */
+function DataLine({ call, onImported }) {
+  const [message, setMessage] = React.useState('')
+  const [busy, setBusy] = React.useState(false)
+  const file = React.useRef(null)
+
+  const download = async () => {
+    setBusy(true)
+    setMessage('')
+    try {
+      const data = await call('export')
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = exportFileName()
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      setMessage(t('errors.unavailable'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const pick = async (e) => {
+    const chosen = e.target.files?.[0]
+    e.target.value = ''
+    if (!chosen) return
+    const data = readExport(await chosen.text())
+    if (!data) return setMessage(t('data.error.file'))
+    setBusy(true)
+    setMessage(t('data.importing'))
+    try {
+      const body = await call('import', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ data, mode: 'merge' }) })
+      setMessage(t('data.summary', { created: body?.created ?? 0, merged: body?.merged ?? 0, assigned: body?.assigned ?? 0, skipped: body?.skipped ?? 0 }))
+      onImported()
+    } catch (err) {
+      const status = String(err?.message)
+      setMessage(status === '400' ? t('data.error.format') : status === '413' ? t('data.error.large') : t('errors.unavailable'))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const small = { height: 22, padding: '0 8px', fontSize: 12 }
+  return h(
+    'div',
+    { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+    h(
+      'div',
+      { style: { ...S.line, gap: 4 } },
+      h('strong', { style: { fontSize: 12, fontWeight: 600, flex: 1 } }, t('data.title')),
+      h(Button, { type: 'button', variant: 'ghost', size: 'sm', disabled: busy, title: t('data.exportLabel'), onClick: download, style: small }, t('data.export')),
+      h(Button, { type: 'button', variant: 'ghost', size: 'sm', disabled: busy, title: t('data.importLabel'), onClick: () => file.current?.click(), style: small }, t('data.import')),
+      h('input', { ref: file, type: 'file', accept: 'application/json,.json', tabIndex: -1, 'aria-hidden': true, style: { display: 'none' }, onChange: pick }),
+    ),
+    message ? h('div', { role: 'status', style: S.note }, message) : null,
   )
 }
 
@@ -1199,8 +1442,8 @@ export function apply(ctx) {
           }),
           h(
             AnchoredPopover,
-            { open: settings, onClose: () => setSettings(false), anchorRef: gear, placement: 'below', label: t('rules.title'), width: 264, sheet: true },
-            h(Settings, { rules, onChange: patchRule }),
+            { open: settings, onClose: () => setSettings(false), anchorRef: gear, placement: 'below', label: t('rules.title'), width: 264, maxHeight: 560, sheet: true },
+            h(Settings, { rules, onChange: patchRule, tags, call, onTagsChanged: () => setTick((n) => n + 1) }),
           ),
         ),
       ),

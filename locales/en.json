@@ -125,5 +125,42 @@
       "long": "The name is too long (64 characters at most).",
       "exists": "A view with this name already exists."
     }
+  },
+  "manage": {
+    "title": "Tags",
+    "empty": "No tags yet.",
+    "count": "{missions}·{tasks}",
+    "countLabel": "{missions}, {tasks}",
+    "missions": "{count, plural, one {# mission} other {# missions}}",
+    "tasks": "{count, plural, one {# task} other {# tasks}}",
+    "menu": "Manage tag {name}",
+    "rename": "Rename…",
+    "renameLabel": "New name of {name}",
+    "renameHint": "Enter renames, Escape cancels.",
+    "color": "Colour",
+    "colorLabel": "Colour of {name}",
+    "merge": "Merge into…",
+    "mergeLabel": "Merge {name} into",
+    "mergeNone": "No other tag to merge into.",
+    "mergeTitle": "Merge {from} into {into}?",
+    "mergeBody": "{missions} and {tasks} will move to {into}. {from} is deleted, and automatic tags named {from} will use {into}.",
+    "mergeConfirm": "Merge",
+    "delete": "Delete",
+    "deleteTitle": "Delete the tag {name}?",
+    "deleteBody": "It leaves {missions} and {tasks}. Views keep their other tags."
+  },
+  "data": {
+    "title": "Data",
+    "export": "Export",
+    "exportLabel": "Download every tag, assignment, archive and view as a JSON file",
+    "import": "Import…",
+    "importLabel": "Add the tags of an export file to this account",
+    "importing": "Importing…",
+    "summary": "Imported: {created} new tags, {merged} matched, {assigned} assignments added, {skipped} unknown items skipped.",
+    "error": {
+      "file": "This file is not a mission-tags export.",
+      "format": "This export format is not supported.",
+      "large": "The file is too large."
+    }
   }
 }

@@ -47,6 +47,29 @@ export function targetPath(tab, item) {
   return '/kanban'
 }
 
+// ---- tag management and data (D17) --------------------------------------
+
+/** Name of the export file: `mission-tags-YYYY-MM-DD.json`, in local time. */
+export function exportFileName(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `mission-tags-${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}.json`
+}
+
+/** Tags a tag can be merged into: every other one, by name. */
+export function mergeTargets(tags, id) {
+  return tags.filter((x) => x.id !== id).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** The JSON object of an export file, or null when the text is not one. */
+export function readExport(text) {
+  try {
+    const data = JSON.parse(String(text))
+    return data && typeof data === 'object' && !Array.isArray(data) ? data : null
+  } catch {
+    return null
+  }
+}
+
 /** Sorts the tag bar: most used first, then by name. */
 export function sortTags(tags, tab) {
   const count = (t) => (tab === 'tasks' ? t.task_count : t.mission_count) ?? 0
