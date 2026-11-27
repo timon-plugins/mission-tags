@@ -176,3 +176,78 @@ export function fitPills(widths, width, { lines = 2, gap = 4, moreWidth = 30 } =
   while (k > 0 && !fits(k, moreWidth)) k--
   return k
 }
+
+/** Bulk selection of the widget's rows: nothing picked, no Shift+click anchor. */
+export const NO_SELECTION = { ids: [], anchor: null }
+
+/**
+ * Picked ids after a click on the box of `id`. With Shift and an anchor still listed, every
+ * row from the anchor to `id` (in `order`, the rows on screen) takes the new state of `id`.
+ */
+export function pickRange(order, picked, anchor, id, shift) {
+  const on = !picked.includes(id)
+  const from = shift && anchor != null ? order.indexOf(anchor) : -1
+  const to = order.indexOf(id)
+  if (from < 0 || to < 0) return toggleId(picked, id)
+  const range = order.slice(Math.min(from, to), Math.max(from, to) + 1)
+  if (!on) return picked.filter((x) => !range.includes(x))
+  return [...picked, ...range.filter((x) => !picked.includes(x))]
+}
+
+/** State of a box over several ids: `true` (every one picked), `'mixed'` (some) or `false`. */
+export function visibleState(order, picked) {
+  const n = order.filter((id) => picked.includes(id)).length
+  if (n === 0) return false
+  return n === order.length ? true : 'mixed'
+}
+
+/** The "every visible row" box: unpicks them all when all are picked, else picks them all. */
+export function toggleVisible(order, picked) {
+  if (visibleState(order, picked) === true) return picked.filter((id) => !order.includes(id))
+  return [...picked, ...order.filter((id) => !picked.includes(id))]
+}
+
+/** A tag over the picked rows: `true` on every one, `'mixed'` on some, `false` on none. */
+export function tagState(items, tagId) {
+  const n = items.filter((item) => (item.tags ?? []).some((x) => x.id === tagId)).length
+  if (n === 0) return false
+  return n === items.length ? true : 'mixed'
+}
+
+/** Body of a bulk request for a click on a tag: on every row → removed from all, else added to all. */
+export function bulkTagBody(ids, state, tagId) {
+  return state === true ? { ids: [...ids], removeTagIds: [tagId] } : { ids: [...ids], addTagIds: [tagId] }
+}
+
+/** True to archive the picked missions, false to unarchive them (only when every one is archived). */
+export function bulkArchiveTo(items) {
+  return !(items.length > 0 && items.every((item) => item.archived))
+}
+
+/**
+ * The list after a bulk answer: rows of `updated` take their new tags and archive state;
+ * with archives hidden, a row that is now archived leaves the list, as a reload would do.
+ */
+export function applyBulk(items, updated, { hideArchived = false } = {}) {
+  const byId = new Map(updated.map((u) => [u.id, u]))
+  const out = []
+  for (const item of items) {
+    const u = byId.get(item.id)
+    if (!u) {
+      out.push(item)
+      continue
+    }
+    const next = { ...item, tags: Array.isArray(u.tags) ? u.tags : item.tags }
+    if (typeof u.archived === 'boolean') next.archived = u.archived
+    if (hideArchived && next.archived) continue
+    out.push(next)
+  }
+  return out
+}
+
+/** The selection restricted to the rows still listed (a filter change or an archive removes some). */
+export function keepListed(selection, items) {
+  const ids = pruneIds(selection.ids, items)
+  if (ids === selection.ids) return selection
+  return { ids, anchor: ids.includes(selection.anchor) ? selection.anchor : null }
+}

@@ -111,7 +111,7 @@ const SAMPLE = Array.from({ length: 6 }, (_, i) => ({
   tags: Array.from({ length: i }, (_, j) => ({ id: `t${j}`, name: `t${j}`, color: '#ec4899' })),
 }))
 
-function render(node, seen = { hosts: new Set(), count: 0 }) {
+function render(node, seen = { hosts: new Set(), labels: new Set(), count: 0 }) {
   if (Array.isArray(node)) {
     for (const n of node) render(n, seen)
     return seen
@@ -122,6 +122,8 @@ function render(node, seen = { hosts: new Set(), count: 0 }) {
     return render(node.type({ ...node.props, children: node.children }), seen)
   }
   seen.hosts.add(node.type)
+  if (typeof node.props['aria-label'] === 'string') seen.labels.add(node.props['aria-label'])
+  if (typeof node.props.label === 'string') seen.labels.add(node.props.label)
   for (const value of Object.values(node.props)) render(value, seen)
   return render(node.children, seen)
 }
@@ -140,6 +142,45 @@ for (const rel of ['lib/client.js', 'src/client.js']) {
       for (const host of ['Tile', 'TooltipProvider', 'Input', 'AnchoredPopover', 'DropdownMenuItem', 'Switch', 'li']) {
         assert.ok(widget.hosts.has(host), `widget renders ${host}`)
       }
+      dispose()
+    } finally {
+      delete globalThis.__missionTagsSeed
+    }
+  })
+}
+
+// Bulk actions (2026-11-27): with rows picked, the selection bar takes the place of the tabs
+// and search line, and the shared tag panel opens over the selection. Rendered through the
+// same doubles: a component of the bar used but never defined fails here.
+for (const rel of ['lib/client.js', 'src/client.js']) {
+  test(`${rel} renders the selection bar and the bulk tag panel`, async () => {
+    globalThis.__missionTagsSeed = (init) => {
+      if (init && typeof init === 'object' && Array.isArray(init.ids)) return { ids: ['x1', 'x2'], anchor: 'x1' }
+      if (Array.isArray(init) && init.length === 0) return SAMPLE
+      return init === 'loading' ? 'ready' : init
+    }
+    try {
+      const { calls, dispose } = runApply(await load(rel))
+      const widget = render({ type: calls[0].component, props: {}, children: [] })
+      for (const label of ['bulk.bar', 'bulk.tag', 'bulk.clear', 'bulk.selectAll', 'bulk.selectRow', 'bulk.tagTitle']) {
+        assert.ok(widget.labels.has(label), `widget renders ${label}`)
+      }
+      // The tabs and the search field give way to the bar.
+      assert.ok(!widget.labels.has('tabs.label'))
+      assert.ok(!widget.labels.has('filter.search'))
+      dispose()
+    } finally {
+      delete globalThis.__missionTagsSeed
+    }
+  })
+
+  test(`${rel} without a selection keeps the tabs and search, and offers the row boxes`, async () => {
+    globalThis.__missionTagsSeed = (init) => (Array.isArray(init) && init.length === 0 ? SAMPLE : init === 'loading' ? 'ready' : init)
+    try {
+      const { calls, dispose } = runApply(await load(rel))
+      const widget = render({ type: calls[0].component, props: {}, children: [] })
+      for (const label of ['tabs.label', 'filter.search', 'bulk.selectRow', 'bulk.selectAll']) assert.ok(widget.labels.has(label), label)
+      assert.ok(!widget.labels.has('bulk.bar'))
       dispose()
     } finally {
       delete globalThis.__missionTagsSeed

@@ -38,6 +38,19 @@
     "noAgent": "No agent",
     "moreTags": "Also tagged: {names}"
   },
+  "bulk": {
+    "bar": "Selection",
+    "count": "{count, plural, one {# selected} other {# selected}}",
+    "selectRow": "Select {title}",
+    "selectAll": "Select every item listed",
+    "tag": "Tag the selection",
+    "tagTitle": "Tags of the selection",
+    "archive": "Archive the selection",
+    "unarchive": "Unarchive the selection",
+    "clear": "Clear the selection (Escape)",
+    "skippedMissions": "{count, plural, one {# mission skipped} other {# missions skipped}}",
+    "skippedTasks": "{count, plural, one {# task skipped} other {# tasks skipped}}"
+  },
   "rules": {
     "title": "Automatic tags",
     "intro": "A colour applies to tags created from now on. Existing tags keep theirs.",
