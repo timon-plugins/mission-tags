@@ -45,9 +45,11 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
 - **Settings** (gear) opens a panel: the on/off switch and colour (eight presets, or a hex value) of
   the three automatic tags, and how to attach the `mission-tags-feature` skill to an agent.
 - **Tags** (in the same panel, under the rules): one line per tag with its colour dot, its name and
-  its `missions·tasks` count in grey. Its **…** menu renames it in place (Enter), recolours it (the
-  eight presets), **merges it into** another tag (pick the target, then confirm "X missions and Y
-  tasks will move to Z"), or deletes it (in red, with a confirmation).
+  its `missions·tasks` count in grey. Its **…** opens a row of actions under the line (one row at a
+  time; **…** again or Escape closes it, a second Escape closes the panel): **Rename…** in place
+  (Enter), **Colour** (the eight presets), **Merge into…** another tag (pick the target, then
+  confirm "X missions and Y tasks will move to Z"), or **Delete** (in red, with a confirmation).
+  Answering a confirmation closes the panel; the change is still applied and the widget reloads.
 - **Data**: **Export** downloads `mission-tags-YYYY-MM-DD.json` (every tag, assignment, archive,
   exclusion, view and rule of your account); **Import…** picks such a file and merges it into your
   account, then shows what it created, matched, added and skipped.

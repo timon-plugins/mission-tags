@@ -134,6 +134,7 @@
     "missions": "{count, plural, one {# mission} other {# missions}}",
     "tasks": "{count, plural, one {# tâche} other {# tâches}}",
     "menu": "Gérer le tag {name}",
+    "actions": "Actions du tag {name}",
     "rename": "Renommer…",
     "renameLabel": "Nouveau nom de {name}",
     "renameHint": "Entrée renomme, Échap annule.",

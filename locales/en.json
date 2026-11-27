@@ -134,6 +134,7 @@
     "missions": "{count, plural, one {# mission} other {# missions}}",
     "tasks": "{count, plural, one {# task} other {# tasks}}",
     "menu": "Manage tag {name}",
+    "actions": "Actions for tag {name}",
     "rename": "Rename…",
     "renameLabel": "New name of {name}",
     "renameHint": "Enter renames, Escape cancels.",
