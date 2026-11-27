@@ -148,6 +148,16 @@ test('normalizeHex accepts what a person types, refuses the rest', async () => {
   assert.equal(normalizeHex(undefined), null)
 })
 
+// Recette feedback (2026-11-27): the settings did not show which colour was chosen. The
+// palette now draws a bubble of the current colour and checks the matching preset.
+test('paletteState: the current colour and the preset it matches, any case', async () => {
+  const { paletteState } = await import('../src/logic.js')
+  assert.deepEqual(paletteState('#3b82f6'), { current: '#3b82f6', preset: 'blue' })
+  assert.deepEqual(paletteState('#3B82F6'), { current: '#3b82f6', preset: 'blue' })
+  assert.deepEqual(paletteState('#0ea5e9'), { current: '#0ea5e9', preset: null }, 'outside the palette: no preset')
+  assert.deepEqual(paletteState('nope'), { current: null, preset: null })
+})
+
 test('tint: rgba of the tag colour, a theme token for an unreadable colour', async () => {
   const { tint } = await import('../src/logic.js')
   assert.equal(tint('#3b82f6', 0.15), 'rgba(59, 130, 246, 0.15)')

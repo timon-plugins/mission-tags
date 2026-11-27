@@ -76,7 +76,8 @@
     "red": "Rouge",
     "teal": "Sarcelle",
     "slate": "Ardoise",
-    "hex": "Couleur libre (hex, Entrée pour appliquer)"
+    "hex": "Couleur libre (hex, Entrée pour appliquer)",
+    "current": "Couleur actuelle : {hex}"
   },
   "setup": {
     "title": "Laisser les agents poser le tag fonctionnalité",
@@ -134,6 +135,7 @@
     "missions": "{count, plural, one {# mission} other {# missions}}",
     "tasks": "{count, plural, one {# tâche} other {# tâches}}",
     "menu": "Gérer le tag {name}",
+    "actions": "Actions du tag {name}",
     "rename": "Renommer…",
     "renameLabel": "Nouveau nom de {name}",
     "renameHint": "Entrée renomme, Échap annule.",

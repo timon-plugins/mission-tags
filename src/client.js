@@ -30,7 +30,7 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -82,7 +82,7 @@ const archiveIcon = (size) => icon(size, h('rect', { key: 'r', x: 2, y: 3, width
 const STYLES = `
 .mtg-hover:hover{background:hsl(var(--muted))}
 .mtg-chip .mtg-more{opacity:0}
-.mtg-chip:hover .mtg-more,.mtg-chip:focus-within .mtg-more,.mtg-more[data-state=open]{opacity:1}
+.mtg-chip:hover .mtg-more,.mtg-chip:focus-within .mtg-more,.mtg-more[data-state=open],.mtg-more[aria-expanded=true]{opacity:1}
 @media (hover:none){.mtg-chip .mtg-more{opacity:1}}
 .mtg-pill:hover{filter:brightness(0.97)}
 .mtg-plain:focus-visible,.mtg-hover:focus-visible{outline:2px solid hsl(var(--ring));outline-offset:1px}
@@ -249,12 +249,14 @@ function CheckBox({ checked, label, onClick }) {
 }
 
 /**
- * The 8 preset colours as swatches, and, with `custom`, a small hex field
- * (Enter or leaving it applies a readable value).
+ * A bubble of the current colour (also for a colour outside the presets), the 8 preset
+ * colours as swatches (the current one ringed and checked), and, with `custom`, a small hex
+ * field (Enter or leaving it applies a readable value, then it empties again).
  */
 function Palette({ value, onPick, label, custom }) {
   const [text, setText] = React.useState('')
-  const current = normalizeHex(value)
+  const { current, preset } = paletteState(value)
+  const currentLabel = t('palette.current', { hex: current ?? '—' })
   const commit = () => {
     if (!text.trim()) return
     const hex = normalizeHex(text)
@@ -266,25 +268,48 @@ function Palette({ value, onPick, label, custom }) {
   return h(
     'div',
     { role: 'group', 'aria-label': label, style: S.wrap },
+    h('span', {
+      key: 'current',
+      role: 'img',
+      'aria-label': currentLabel,
+      title: currentLabel,
+      style: {
+        width: 18,
+        height: 18,
+        marginRight: 4,
+        borderRadius: 999,
+        flex: 'none',
+        background: current ?? 'transparent',
+        boxShadow: 'inset 0 0 0 1px hsl(var(--border)), 0 0 0 1px hsl(var(--border))',
+      },
+    }),
     PALETTE.map((p) => {
-      const on = current === p.hex
-      return h('button', {
-        key: p.hex,
-        type: 'button',
-        className: 'mtg-plain',
-        'aria-pressed': on,
-        'aria-label': t(`palette.${p.name}`),
-        title: t(`palette.${p.name}`),
-        onClick: () => onPick(p.hex),
-        style: {
-          ...S.plain,
-          width: 16,
-          height: 16,
-          borderRadius: 999,
-          background: p.hex,
-          boxShadow: on ? `0 0 0 2px hsl(var(--background)), 0 0 0 3.5px ${p.hex}` : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
+      const on = preset === p.name
+      return h(
+        'button',
+        {
+          key: p.hex,
+          type: 'button',
+          className: 'mtg-plain',
+          'aria-pressed': on,
+          'aria-label': t(`palette.${p.name}`),
+          title: t(`palette.${p.name}`),
+          onClick: () => onPick(p.hex),
+          style: {
+            ...S.plain,
+            width: 16,
+            height: 16,
+            borderRadius: 999,
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: readableOn(p.hex),
+            background: p.hex,
+            boxShadow: on ? `0 0 0 2px hsl(var(--background)), 0 0 0 3.5px ${p.hex}` : 'inset 0 0 0 1px rgba(0,0,0,0.12)',
+          },
         },
-      })
+        on ? h('span', { 'data-mtg-check': true, style: { display: 'inline-flex' } }, BOX_CHECK) : null,
+      )
     }),
     custom
       ? h(Input, {
@@ -767,15 +792,23 @@ async function confirmWith({ title, description, confirmLabel, destructive }) {
 }
 
 /**
- * Every tag on one line: dot, name, "missions·tasks" in grey, and a "…" menu (shown on
- * hover or focus) to rename it in place, recolour it, merge it into another or delete it.
+ * Every tag on one line: dot, name, "missions·tasks" in grey, and a "…" (shown on hover or
+ * focus) that opens a row of actions under the line: rename in place, recolour, merge into
+ * another tag, delete. The row lives in the panel itself, never in a menu: this list sits in
+ * the gear's AnchoredPopover, and a DropdownMenu there opened under it (z-50 < z-60) and
+ * closed it on any press (D19). One row open at a time; Escape closes it, not the popover.
+ *
+ * A merge or delete asks through `confirmAction`, whose dialog is outside the panel: a press
+ * in it closes the popover and unmounts this list. What follows the answer only uses `call`
+ * and `onChanged` (the widget's), so the request and the reload still run; the state setters
+ * left over are no-ops once unmounted.
  */
 function TagManager({ tags, call, onChanged }) {
-  const [open, setOpen] = React.useState(null) // { id, mode: 'rename' | 'color' | 'merge' }
+  const [open, setOpen] = React.useState(null) // { id, mode: 'actions' | 'rename' | 'color' | 'merge' }
   const [name, setName] = React.useState('')
   const [error, setError] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const keepFocus = React.useRef(false) // rename chosen in the menu: the menu must not take the focus back
+  const moreButtons = React.useRef({}) // tag id -> its "…", which gets the focus back on Escape
   const sorted = mergeTargets(tags, null)
 
   const run = async (fn) => {
@@ -793,12 +826,25 @@ function TagManager({ tags, call, onChanged }) {
     setOpen(null)
     setError('')
   }
+  /** "…": opens this tag's row (closing any other), or closes it when it is open. */
+  const toggleRow = (tag) => {
+    setError('')
+    setOpen((cur) => (cur?.id === tag.id ? null : { id: tag.id, mode: 'actions' }))
+  }
+  /** An action of the row: opens its editor under the line, or folds it back when open. */
   const choose = (tag, mode) => {
-    keepFocus.current = mode === 'rename'
     setName(tag.name)
     setError('')
-    // After the menu has closed and given its focus back, so the field keeps it.
-    setTimeout(() => setOpen((cur) => (cur?.id === tag.id && cur.mode === mode ? null : { id: tag.id, mode })), 0)
+    setOpen((cur) => ({ id: tag.id, mode: cur?.id === tag.id && cur.mode === mode ? 'actions' : mode }))
+  }
+  // Escape anywhere in an open row (actions, rename field, palette, merge list) closes the
+  // row only: it must not reach the popover, which a second Escape then closes.
+  const onRowKey = (tag) => (e) => {
+    if (e.key !== 'Escape' || open?.id !== tag.id) return
+    e.preventDefault()
+    e.stopPropagation()
+    close()
+    moreButtons.current[tag.id]?.focus?.()
   }
   const done = () => {
     close()
@@ -837,16 +883,45 @@ function TagManager({ tags, call, onChanged }) {
     })
   }
 
+  /** A compact text button of the action row; `pressed` while its editor is open. */
+  const actionButton = (label, onClick, { pressed, disabled, danger } = {}) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        className: 'mtg-hover',
+        'aria-pressed': pressed === undefined ? undefined : pressed,
+        disabled,
+        onClick,
+        style: {
+          ...S.plain,
+          height: 20,
+          padding: '0 6px',
+          borderRadius: 4,
+          fontSize: 11.5,
+          lineHeight: '20px',
+          whiteSpace: 'nowrap',
+          color: danger ? 'hsl(var(--destructive))' : pressed ? FG : MUTED,
+          fontWeight: pressed ? 500 : 400,
+          background: pressed ? 'hsl(var(--muted))' : undefined,
+          opacity: disabled ? 0.5 : 1,
+          cursor: disabled ? 'default' : 'pointer',
+        },
+      },
+      label,
+    )
+
   const row = (tag) => {
     const mode = open?.id === tag.id ? open.mode : null
     const { missions, tasks } = countsOf(tag)
     const countLabel = t('manage.countLabel', { missions, tasks })
+    const rowId = `mission-tags-actions-${tag.id}`
     return h(
       'div',
-      { key: tag.id, style: { display: 'flex', flexDirection: 'column', gap: 2 } },
+      { key: tag.id, style: { display: 'flex', flexDirection: 'column', gap: 2 }, onKeyDown: onRowKey(tag) },
       h(
         'div',
-        { className: 'mtg-chip mtg-hover', style: { ...S.line, gap: 6, height: 24, padding: '0 2px 0 6px', borderRadius: 4, fontSize: 12 } },
+        { className: 'mtg-chip mtg-hover', style: { ...S.line, gap: 6, height: 24, padding: '0 2px 0 6px', borderRadius: 4, fontSize: 12, background: mode ? 'hsl(var(--muted))' : undefined } },
         dot(tag.color, 8),
         mode === 'rename'
           ? h(Input, {
@@ -855,14 +930,11 @@ function TagManager({ tags, call, onChanged }) {
               maxLength: 120,
               'aria-label': t('manage.renameLabel', { name: tag.name }),
               onChange: (e) => setName(e.target.value),
+              // Enter renames; Escape bubbles to the row, which closes without closing the popover.
               onKeyDown: (e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault()
                   rename(tag)
-                } else if (e.key === 'Escape') {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  close()
                 }
               },
               style: { ...S.field, height: 22, flex: 1, minWidth: 0 },
@@ -870,43 +942,33 @@ function TagManager({ tags, call, onChanged }) {
           : h('span', { style: { ...S.ellipsis, flex: 1 }, title: tag.name }, tag.name),
         h('span', { style: { ...S.note, flex: 'none' }, title: countLabel, 'aria-label': countLabel }, t('manage.count', { missions: tag.mission_count ?? 0, tasks: tag.task_count ?? 0 })),
         h(
-          DropdownMenu,
-          null,
-          h(
-            DropdownMenuTrigger,
-            { asChild: true },
-            h(
-              'button',
-              {
-                type: 'button',
-                className: 'mtg-more mtg-plain',
-                disabled: busy,
-                'aria-label': t('manage.menu', { name: tag.name }),
-                style: { ...S.plain, width: 18, height: 18, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: MUTED, flex: 'none' },
-              },
-              MORE_ICON,
-            ),
-          ),
-          h(
-            DropdownMenuContent,
-            {
-              align: 'end',
-              sideOffset: 4,
-              style: { minWidth: 160, fontSize: 12 },
-              onCloseAutoFocus: (e) => {
-                if (!keepFocus.current) return
-                keepFocus.current = false
-                e.preventDefault()
-              },
+          'button',
+          {
+            ref: (el) => {
+              moreButtons.current[tag.id] = el
             },
-            h(DropdownMenuItem, { onSelect: () => choose(tag, 'rename') }, t('manage.rename')),
-            h(DropdownMenuItem, { onSelect: () => choose(tag, 'color') }, t('manage.color')),
-            h(DropdownMenuItem, { disabled: tags.length < 2, onSelect: () => choose(tag, 'merge') }, t('manage.merge')),
-            h(DropdownMenuSeparator, null),
-            h(DropdownMenuItem, { style: { color: 'hsl(var(--destructive))' }, onSelect: () => remove(tag) }, t('manage.delete')),
-          ),
+            type: 'button',
+            className: 'mtg-more mtg-plain',
+            disabled: busy,
+            'aria-label': t('manage.menu', { name: tag.name }),
+            'aria-expanded': !!mode,
+            'aria-controls': mode ? rowId : undefined,
+            onClick: () => toggleRow(tag),
+            style: { ...S.plain, width: 18, height: 18, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: mode ? FG : MUTED, flex: 'none' },
+          },
+          MORE_ICON,
         ),
       ),
+      mode
+        ? h(
+            'div',
+            { id: rowId, role: 'group', 'aria-label': t('manage.actions', { name: tag.name }), style: { ...S.wrap, gap: 2, padding: '0 0 2px 16px' } },
+            actionButton(t('manage.rename'), () => choose(tag, 'rename'), { pressed: mode === 'rename', disabled: busy }),
+            actionButton(t('manage.color'), () => choose(tag, 'color'), { pressed: mode === 'color', disabled: busy }),
+            actionButton(t('manage.merge'), () => choose(tag, 'merge'), { pressed: mode === 'merge', disabled: busy || tags.length < 2 }),
+            actionButton(t('manage.delete'), () => remove(tag), { danger: true, disabled: busy }),
+          )
+        : null,
       mode === 'rename' ? h('span', { style: { ...S.note, paddingLeft: 20 } }, t('manage.renameHint')) : null,
       mode === 'color'
         ? h('div', { style: { padding: '2px 0 4px 20px' } }, h(Palette, { value: tag.color, label: t('manage.colorLabel', { name: tag.name }), onPick: (color) => patch(tag, { color }) }))
