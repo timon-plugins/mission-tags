@@ -122,5 +122,5 @@ test('manifest: API 15, own database, the phase-2 permissions, the agent route p
   ])
   assert.equal(pkg.timon.permissions.includes('missions:transcript'), false)
   assert.deepEqual(pkg.timon.routes.publicPaths, [{ method: 'POST', path: '/agent/feature' }])
-  assert.deepEqual(pkg.files.sort(), ['README.md', 'lib/', 'migrations/'])
+  assert.deepEqual(pkg.files.sort(), ['LICENSE', 'README.md', 'lib/', 'migrations/'])
 })

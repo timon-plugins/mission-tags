@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Coloured tags, archiving, filters and saved views for Timon missions.",
   "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/timon-plugins/mission-tags.git" },
+  "homepage": "https://github.com/timon-plugins/mission-tags#readme",
+  "bugs": { "url": "https://github.com/timon-plugins/mission-tags/issues" },
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -12,7 +15,8 @@
   "files": [
     "lib/",
     "migrations/",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "engines": {
     "node": ">=20"
