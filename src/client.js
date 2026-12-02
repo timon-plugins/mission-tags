@@ -31,7 +31,7 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows, matchOptions, filterSummary } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows, matchOptions, filterSummary, newMissionChoices, newMissionPath } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -82,6 +82,7 @@ const STOP_ICON = icon(14, h('rect', { key: 'r', x: 6, y: 6, width: 12, height: 
 const OPEN_HERE_ICON = icon(14, path('M15 3h6v6'), path('M10 14 21 3'), path('M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'))
 const PANEL_RIGHT_ICON = icon(14, h('rect', { key: 'r', x: 3, y: 3, width: 18, height: 18, rx: 2 }), path('M15 3v18'))
 const PANEL_LEFT_ICON = icon(14, h('rect', { key: 'r', x: 3, y: 3, width: 18, height: 18, rx: 2 }), path('M9 3v18'))
+const PEN_ICON = icon(13, path('M12 20h9'), path('M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z'))
 const FILTER_ICON = icon(14, path('M22 3H2l8 9.46V19l4 2v-8.54L22 3z'))
 const CHEVRON_UP = icon(12, path('m18 15-6-6-6 6'))
 const CHEVRON_RIGHT = icon(12, path('m9 18 6-6-6-6'))
@@ -786,6 +787,118 @@ function MissionMenu({ item, pinned, act, onClose }) {
 }
 
 /**
+ * "New mission", like the pen of Timon's Missions list: the list of agents to start a blank
+ * conversation with (by project, orchestrator first), searched by name; a single agent opens
+ * straight away. The agents come from Timon's own route, with the person's session.
+ */
+function NewMission({ onStart }) {
+  const [open, setOpen] = React.useState(false)
+  const [groups, setGroups] = React.useState(null)
+  const [query, setQuery] = React.useState('')
+  const [failed, setFailed] = React.useState(false)
+  const ref = React.useRef(null)
+  const load = () =>
+    fetch('/api/ui/agents', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then((body) => newMissionChoices(body?.agents))
+  const click = async () => {
+    if (open) return setOpen(false)
+    setQuery('')
+    setFailed(false)
+    try {
+      const list = await load()
+      const all = list.flatMap((g) => g.agents)
+      if (all.length === 1) return onStart(all[0].name)
+      setGroups(list)
+    } catch {
+      setGroups([])
+      setFailed(true)
+    }
+    setOpen(true)
+  }
+  const shown = (Array.isArray(groups) ? groups : [])
+    .map((g) => ({ ...g, agents: matchOptions(g.agents.map((a) => ({ ...a, id: a.name })), query) }))
+    .filter((g) => g.agents.length)
+  const first = shown[0]?.agents[0]
+  const pick = (name) => {
+    setOpen(false)
+    onStart(name)
+  }
+  return h(
+    React.Fragment,
+    null,
+    h(
+      'button',
+      {
+        ref,
+        type: 'button',
+        className: 'mtg-hover',
+        'aria-label': t('newMission.label'),
+        'aria-haspopup': 'dialog',
+        'aria-expanded': open,
+        title: t('newMission.label'),
+        onClick: click,
+        style: { ...S.plain, width: 22, height: 22, borderRadius: 999, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: MUTED, boxShadow: 'inset 0 0 0 1px hsl(var(--border))' },
+      },
+      PEN_ICON,
+    ),
+    h(
+      AnchoredPopover,
+      { open, onClose: () => setOpen(false), anchorRef: ref, placement: 'below', label: t('newMission.with'), width: 240, maxHeight: 360 },
+      h(
+        'div',
+        { style: { ...S.popover, gap: 0, padding: 4 } },
+        h('span', { style: { ...S.note, padding: '2px 6px 4px', fontWeight: 500 } }, t('newMission.with')),
+        h(Input, {
+          autoFocus: true,
+          value: query,
+          placeholder: t('filter.find'),
+          'aria-label': t('newMission.find'),
+          onChange: (e) => setQuery(e.target.value),
+          onKeyDown: (e) => {
+            if (e.key === 'Enter' && first) {
+              e.preventDefault()
+              pick(first.name)
+            } else if (e.key === 'Escape' && query) {
+              e.preventDefault()
+              e.stopPropagation()
+              setQuery('')
+            }
+          },
+          style: { ...S.field, marginBottom: 4 },
+        }),
+        failed
+          ? h('span', { role: 'alert', style: { ...S.note, padding: '4px 6px' } }, t('newMission.failed'))
+          : shown.length
+            ? shown.map((g) =>
+                h(
+                  'div',
+                  { key: g.project ?? '', role: 'group', 'aria-label': g.project ?? t('newMission.noProject'), style: { display: 'flex', flexDirection: 'column' } },
+                  h('span', { style: { ...S.note, padding: '4px 6px 2px', fontSize: 10.5 } }, g.project ?? t('newMission.noProject')),
+                  g.agents.map((a) =>
+                    h(
+                      'button',
+                      {
+                        key: a.name,
+                        type: 'button',
+                        className: 'mtg-hover',
+                        onClick: () => pick(a.name),
+                        title: a.name,
+                        style: { ...S.plain, display: 'flex', flexDirection: 'column', width: '100%', padding: '4px 6px', borderRadius: 4 },
+                      },
+                      h('span', { style: { ...S.ellipsis, fontSize: 12, fontWeight: 500 } }, a.name),
+                      a.role ? h('span', { style: { ...S.ellipsis, ...S.note, fontSize: 10.5 } }, a.role) : null,
+                    ),
+                  ),
+                ),
+              )
+            : h('span', { style: { ...S.note, padding: '4px 6px' } }, Array.isArray(groups) && groups.length ? t('filter.noMatch') : t('newMission.none')),
+      ),
+    ),
+  )
+}
+
+/**
  * Takes the place of the tabs and search line while rows are picked: "N selected", Tag
  * (opens the tag panel), Archive / Unarchive (missions only) and ✕ (Escape does the same).
  */
@@ -845,7 +958,7 @@ async function confirmDelete(name) {
  * Saved views as compact chips: "All", each view (its "…" menu shows on hover or focus),
  * then "+" which saves the current filters under a name typed in a small popover.
  */
-function Views({ views, current, onApply, onReset, call, onChange, trailing }) {
+function Views({ views, current, onApply, onReset, call, onChange, trailing, after }) {
   const [editor, setEditor] = React.useState(null) // { mode: 'create' } | { mode: 'rename', view }
   const [name, setName] = React.useState('')
   const [error, setError] = React.useState('')
@@ -1024,6 +1137,7 @@ function Views({ views, current, onApply, onReset, call, onChange, trailing }) {
         },
         PLUS_ICON,
       ),
+      after ?? null,
       ),
       trailing ? h('div', { style: { ...S.line, gap: 0, flex: 'none' } }, trailing) : null,
     ),
@@ -1891,7 +2005,7 @@ export function apply(ctx) {
           h(
             'div',
             { style: S.sticky },
-            h(Views, { views, current: currentFilter, onApply: applyView, onReset: () => applyFilter(NO_FILTER), call, onChange: setViews, trailing: tools }),
+            h(Views, { views, current: currentFilter, onApply: applyView, onReset: () => applyFilter(NO_FILTER), call, onChange: setViews, trailing: tools, after: h(NewMission, { onStart: (agent) => ctx.navigate(newMissionPath(agent)) }) }),
             searchLine,
             !collapsed && !picks.ids.length && filtersOpen
               ? h(

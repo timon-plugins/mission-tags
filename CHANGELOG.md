@@ -13,6 +13,8 @@ Notable changes to the mission-tags plugin. The format follows
   mission by hand), Rename, Fork, Copy ID, Copy CLI session ID, Pin / Unpin, Archive / Restore,
   Delete (once stopped, owner only) and Stop (while it runs). The widget calls the routes that list
   calls, with the signed-in person's session, so Timon checks the rights.
+- **New mission** button next to the views' **+**, as in Timon's Missions list: a list of agents by
+  project (orchestrator first), searched by name, that opens a blank conversation with the one picked.
 - **Search inside conversations**: the search field also finds missions by what was said in them,
   older ones included, and shows the matching passage in grey under the title.
 - **Grouped by main chat**: a mission launched from another one (a delegation, or a Kanban task an

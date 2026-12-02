@@ -24,7 +24,10 @@ Add **Mission tags** to the cockpit (or a chat column, 240 px and up). It lists 
 second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon's own controls:
 
 - **Views**: compact chips, **All** (no filter) then your saved views; the small **+** saves the
-  current filters under a name (Enter). Right of them: the archive icon (Missions tab only: shows or hides
+  current filters under a name (Enter). Next to **+**, the pen starts a **new mission**, as in Timon's own
+  Missions list: **New mission with** lists the agents by project (orchestrator first, then by role), with
+  a search by name (Enter opens the first match), and opens a blank conversation with the one picked; with a
+  single agent it opens at once. Right of them: the archive icon (Missions tab only: shows or hides
   archived missions), refresh and settings (gear). Each view's **…** menu (shown on hover or focus) updates it with
   the current filters, renames it, moves it left or right, or deletes it (with a confirmation).
 - **Search and filters**, under the views: the **Missions / Tasks** tabs, a compact search field (title,

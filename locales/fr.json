@@ -227,5 +227,13 @@
     "stopBody": "L’agent s’arrête maintenant ; la conversation reste.",
     "stopFailed": "Impossible d’arrêter la mission.",
     "tags": "Tags…"
+  },
+  "newMission": {
+    "label": "Nouvelle mission",
+    "with": "Nouvelle mission avec",
+    "find": "Chercher un agent",
+    "noProject": "Sans projet",
+    "none": "Aucun agent pour lancer une mission.",
+    "failed": "Impossible de lire les agents."
   }
 }

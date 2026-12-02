@@ -569,6 +569,11 @@ la raison « à relancer sur Opus », sans bricoler.
     par `POST /missions/bulk` (`ids: [id]`, source `user`), la ligne et les coches suivent. Test dans `mission-menu`.
   - 2026-12-02 · `CHANGELOG.md` créé (Keep a Changelog) : section « Unreleased » pour les itérations directes, 0.1.0 pour
     l'existant. Hors de `files` du paquet (le test du manifeste fige cette liste) ; pas de tag git `v0.1.0` encore.
+  - 2026-12-02 · Bouton **Nouvelle mission** (crayon) juste après « + » des vues, calqué sur celui de la liste Missions de
+    Timon (bundle 0.1.13 : `chatPage.newMissionWith`, ordre orchestrateur puis rôles coder/reviewer/merger/ops/
+    librarian/research, agents temporaires exclus, un seul agent → ouverture directe, page `/chat?agent=…&fresh=1`).
+    Agents lus par `GET /api/ui/agents` (session de la personne). Différence : le widget n'a pas d'agent courant, la
+    liste couvre donc tous les projets, groupés. `newMissionChoices` / `newMissionPath` ; test `new-mission`.
 
 ## Journal des décisions
 

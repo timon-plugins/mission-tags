@@ -367,3 +367,40 @@ export function filterSummary({ tab, q = '', tags = [], agents = [], archives = 
   if (archives) out.push(archives)
   return out.filter(Boolean)
 }
+
+// ---- new mission (2026-12-02) -------------------------------------------------
+
+/** Role order of Timon's own "New mission with" list, after the orchestrator. */
+const ROLE_ORDER = ['coder', 'reviewer', 'merger', 'ops', 'librarian', 'research']
+const roleRank = (a) => {
+  const i = ROLE_ORDER.indexOf(String(a.role ?? '').toLowerCase())
+  return i === -1 ? ROLE_ORDER.length : i
+}
+
+/**
+ * Agents a new mission can start with, by project as Timon's Missions list offers them: in each
+ * project its orchestrator first, then by role (coder, reviewer, merger, ops, librarian,
+ * research, others) and name. Temporary agents are left out. Projects by name, no project last.
+ */
+export function newMissionChoices(agents) {
+  const byProject = new Map()
+  for (const a of Array.isArray(agents) ? agents : []) {
+    if (!a || typeof a.name !== 'string' || !a.name || a.ephemeral === true) continue
+    const project = typeof a.project === 'string' && a.project ? a.project : ''
+    if (!byProject.has(project)) byProject.set(project, [])
+    byProject.get(project).push(a)
+  }
+  const head = (list) => list.find((a) => a.role === 'orchestrator') ?? list.find((a) => a.orchestrator === true) ?? null
+  return [...byProject.entries()]
+    .sort(([a], [b]) => (a === '') - (b === '') || a.localeCompare(b))
+    .map(([project, list]) => {
+      const lead = head(list)
+      const rest = list.filter((a) => a !== lead).sort((a, b) => roleRank(a) - roleRank(b) || a.name.localeCompare(b.name))
+      return { project: project || null, agents: (lead ? [lead, ...rest] : rest).map((a) => ({ name: a.name, role: typeof a.role === 'string' ? a.role : null })) }
+    })
+}
+
+/** The page Timon opens for a blank conversation with `agent`. */
+export function newMissionPath(agent) {
+  return `/chat?agent=${encodeURIComponent(agent)}&fresh=1`
+}
