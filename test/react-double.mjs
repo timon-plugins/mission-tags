@@ -212,11 +212,25 @@ export async function mountWidget(rel, { missions = [], agents = [], tags = [], 
     api: async (path, init) => {
       requests.push({ method: init?.method ?? 'GET', path, body: init?.body ? JSON.parse(init.body) : undefined })
       let body = {}
-      if (path === 'tags') body = { tags }
+      if (path === 'tags' && init?.method === 'POST') {
+        const tag = { id: `t-new-${tags.length + 1}`, kind: 'manual', mission_count: 0, task_count: 0, ...JSON.parse(init.body) }
+        tags.push(tag)
+        body = { tag }
+      } else if (path === 'tags') body = { tags }
       else if (path === 'rules') body = { rules: [] }
       else if (path === 'views' && !init?.method) body = { views }
       else if (path === 'views') body = { view: { id: 'v1', name: 'Saved', filter: JSON.parse(init.body).filter } }
-      else if (path.startsWith('missions')) {
+      else if (path === 'missions/bulk') {
+        // Like the server: tags added or removed on each listed mission, which comes back updated.
+        const req = JSON.parse(init.body)
+        const updated = []
+        for (const m of missions.filter((x) => req.ids.includes(x.id))) {
+          const add = (req.addTagIds ?? []).map((id) => tags.find((x) => x.id === id)).filter(Boolean)
+          m.tags = [...(m.tags ?? []).filter((x) => !(req.removeTagIds ?? []).includes(x.id)), ...add.filter((x) => !(m.tags ?? []).some((y) => y.id === x.id))]
+          updated.push({ id: m.id, tags: m.tags, archived: !!m.archived })
+        }
+        body = { updated, skipped: [] }
+      } else if (path.startsWith('missions')) {
         const query = new URLSearchParams(path.split('?')[1] ?? '')
         const picked = query.get('agents')?.split(',') ?? []
         const tagIds = query.get('tags')?.split(',') ?? []

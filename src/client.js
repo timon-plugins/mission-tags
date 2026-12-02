@@ -771,6 +771,7 @@ function MissionMenu({ item, pinned, act, onClose }) {
           }),
         )
       : entry('rename', t('menu.rename'), PENCIL_ICON, () => setRenaming(true)),
+    entry('tags', t('menu.tags'), SMALL_TAG_ICON, () => act('tags')),
     entry('fork', t('menu.fork'), FORK_ICON, () => act('fork')),
     entry('copy-id', t('menu.copyId'), COPY_ICON, () => act('copy', { text: item.id })),
     item.session_id ? entry('copy-session', t('menu.copySession'), COPY_ICON, () => act('copy', { text: item.session_id }), { detail: shortId(item.session_id), title: item.session_id }) : null,
@@ -1588,6 +1589,10 @@ export function apply(ctx) {
     const [menu, setMenu] = React.useState(null)
     const [pinned, setPinned] = React.useState(null)
     const menuAnchor = React.useRef(null)
+    // Where the last right click happened (the menu and the tag panel open from it), and the
+    // mission whose tags the panel shows.
+    const [menuAt, setMenuAt] = React.useState({ x: 0, y: 0 })
+    const [tagging, setTagging] = React.useState(null)
     const [tags, setTags] = React.useState([])
     const [rules, setRules] = React.useState([])
     const [views, setViews] = React.useState([])
@@ -1689,6 +1694,8 @@ export function apply(ctx) {
     /** Opens the menu of a mission row, then asks Timon whether the mission is pinned. */
     const openMenu = (item, at) => {
       setMenu({ item, x: at.x, y: at.y })
+      setMenuAt({ x: at.x, y: at.y })
+      setTagging(null)
       setPinned(null)
       fetch('/api/ui/missions?limit=1&pinned=1', { cache: 'no-store' })
         .then((res) => (res.ok ? res.json() : null))
@@ -1699,6 +1706,8 @@ export function apply(ctx) {
         .catch(() => setPinned(false))
     }
     const closeMenu = () => setMenu(null)
+    // Read from the list, so the panel's checks follow each change.
+    const taggedItem = tagging ? items.find((x) => x.id === tagging) : null
     /** Timon's own route, as its Missions list calls it; resolves the response (or null). */
     const timon = (path, method = 'POST', body = {}) =>
       fetch(path, { method, headers: JSON_HEADERS, body: method === 'GET' ? undefined : JSON.stringify(body) }).catch(() => null)
@@ -1709,7 +1718,9 @@ export function apply(ctx) {
       if (kind !== 'rename') closeMenu()
       setNotice('')
       const fail = (key) => setNotice(t(key))
-      if (kind === 'open') {
+      if (kind === 'tags') {
+        setTagging(item.id)
+      } else if (kind === 'open') {
         if (opts.edge && openInIsland?.(chatIsland(item.agent, item.id), { edge: opts.edge })) return
         ctx.navigate(targetPath('missions', item))
       } else if (kind === 'copy') {
@@ -1955,12 +1966,23 @@ export function apply(ctx) {
                   truncated ? h('div', { style: S.note }, t('list.truncated')) : null,
                 ),
           // Invisible point where the right click happened: the menu opens from it.
-          h('span', { ref: menuAnchor, 'aria-hidden': true, style: { position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1, pointerEvents: 'none' } }),
+          h('span', { ref: menuAnchor, 'aria-hidden': true, style: { position: 'fixed', left: menuAt.x, top: menuAt.y, width: 1, height: 1, pointerEvents: 'none' } }),
           h(
             AnchoredPopover,
             { open: !!menu?.item, onClose: closeMenu, anchorRef: menuAnchor, placement: 'below', label: t('menu.title'), width: 236, maxHeight: 420 },
             menu?.item ? h(MissionMenu, { key: menu.item.id, item: menu.item, pinned, act, onClose: closeMenu }) : null,
           ),
+          // Tags… of the right-click menu: the chat's tag panel, for that one mission.
+          h(TagPanel, {
+            open: !!taggedItem,
+            onClose: () => setTagging(null),
+            anchorRef: menuAnchor,
+            call,
+            label: t('chat.tagTitle'),
+            stateOf: (id) => (taggedItem?.tags ?? []).some((x) => x.id === id),
+            onToggle: (tag) => runBulk(bulkTagBody([taggedItem.id], (taggedItem.tags ?? []).some((x) => x.id === tag.id), tag.id)),
+            onCreated: (tag) => runBulk({ ids: [taggedItem.id], addTagIds: [tag.id] }),
+          }),
           h(TagPanel, {
             open: bulkTags && picks.ids.length > 0,
             onClose: () => setBulkTags(false),

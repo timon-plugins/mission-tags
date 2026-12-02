@@ -45,7 +45,8 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
   listed (filtered out, or too old) shows as a row of its own.
 - **Right-click menu** (Missions tab; also the keyboard's menu key or Shift+F10 on a row): the same
   actions as Timon's own Missions list, through the same routes and your own rights. **Open** here, in an
-  island on the right or on the left; **Rename** in place (Enter saves, Escape cancels); **Fork** (the copy
+  island on the right or on the left; **Tags…** opens the chat's tag panel for that mission (tick, untick,
+  or type a new tag); **Rename** in place (Enter saves, Escape cancels); **Fork** (the copy
   opens on the right); **Copy ID** and **Copy CLI session ID**; **Pin** / **Unpin** in Timon's list;
   **Archive** / **Restore** (in this widget and in Timon's list at once); **Delete** for good after a
   confirmation (not while it runs, owner only); **Stop** a running mission after a confirmation. A refusal

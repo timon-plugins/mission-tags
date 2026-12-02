@@ -565,6 +565,8 @@ la raison « à relancer sur Opus », sans bricoler.
     résumé (`filterSummary`). Listes Tags et Agents visibles par défaut (l'entonnoir les masque) ; recherche par nom
     en tête de chaque liste, focus à l'ouverture, Entrée coche le premier (`matchOptions`, sans casse ni accents).
     État replié / filtres masqués gardé dans `localStorage` (`usePref`, clés `mission-tags:*`). Tests `widget-layout`.
+  - 2026-12-02 · Clic droit → **Tags…** : le `TagPanel` du chat, ancré au point du clic, pour cette seule mission ; écrit
+    par `POST /missions/bulk` (`ids: [id]`, source `user`), la ligne et les coches suivent. Test dans `mission-menu`.
 
 ## Journal des décisions
 

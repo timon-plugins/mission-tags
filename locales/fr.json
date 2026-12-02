@@ -225,6 +225,7 @@
     "stop": "Arrêter",
     "stopTitle": "Arrêter cette mission ?",
     "stopBody": "L’agent s’arrête maintenant ; la conversation reste.",
-    "stopFailed": "Impossible d’arrêter la mission."
+    "stopFailed": "Impossible d’arrêter la mission.",
+    "tags": "Tags…"
   }
 }

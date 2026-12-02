@@ -43,7 +43,7 @@ for (const rel of ['src/client.js', 'lib/client.js']) {
       assert.equal(anchor, null, 'the anchor is a ref (no DOM in the double)')
       assert.ok(find(w.rt.tree, (x) => x.type === 'span' && x.props.style?.position === 'fixed' && x.props.style.left === 120 && x.props.style.top === 80).length, 'anchored where the click happened')
       // The entries of Timon's menu, for a mission that is not running and is pinned.
-      for (const key of ['menu.rename', 'menu.fork', 'menu.copyId', 'menu.copySession', 'menu.unpin', 'menu.archive', 'menu.delete']) assert.ok(entry(w.rt.tree, key), key)
+      for (const key of ['menu.tags', 'menu.rename', 'menu.fork', 'menu.copyId', 'menu.copySession', 'menu.unpin', 'menu.archive', 'menu.delete']) assert.ok(entry(w.rt.tree, key), key)
       assert.equal(entry(w.rt.tree, 'menu.stop'), undefined, 'no Stop for a mission that is not running')
       for (const label of ['menu.openHere', 'menu.openRight', 'menu.openLeft']) assert.ok(byLabel(menuOf(w.rt.tree), label)[0], label)
       assert.ok(log.includes('GET /api/ui/missions?limit=1&pinned=1'), 'the pin state is read from Timon')
@@ -173,6 +173,53 @@ for (const rel of ['src/client.js', 'lib/client.js']) {
       w2.dispose()
     } finally {
       delete globalThis.__mtConfirm
+    }
+  })
+}
+
+// 2026-12-02: the right-click menu also tags a mission by hand.
+const TAGS = [
+  { id: 't1', name: 'alpha', color: '#3b82f6', kind: 'manual', mission_count: 1, task_count: 0 },
+  { id: 't2', name: 'beta', color: '#22c55e', kind: 'manual', mission_count: 0, task_count: 0 },
+]
+const tagPanel = (tree) => find(tree, (x) => x.type === 'AnchoredPopover' && x.props.label === 'chat.tagTitle' && x.props.anchorRef === popover(tree).props.anchorRef)[0]
+const tagLine = (tree, name) => find(tagPanel(tree), (x) => x.type === 'button' && x.props['aria-pressed'] !== undefined && textOf(x) === name)[0]
+
+for (const rel of ['src/client.js', 'lib/client.js']) {
+  test(`${rel}: Tags… in the menu tags and untags that mission by hand`, async () => {
+    const missions = [{ ...MISSIONS[0], tags: [TAGS[0]] }, { ...MISSIONS[1], tags: [] }]
+    const w = await mountWidget(rel, { missions, tags: TAGS.map((x) => ({ ...x })), fetch: timonStub([]) })
+    try {
+      await rightClick(w, 'Done chat')
+      entry(w.rt.tree, 'menu.tags').props.onClick()
+      await w.settle()
+      assert.equal(popover(w.rt.tree).props.open, false, 'the menu gives way to the panel')
+      assert.equal(tagPanel(w.rt.tree).props.open, true, 'the tag panel opens where the click happened')
+      assert.equal(tagLine(w.rt.tree, 'alpha').props['aria-pressed'], true, 'its tags are checked')
+      assert.equal(tagLine(w.rt.tree, 'beta').props['aria-pressed'], false)
+
+      tagLine(w.rt.tree, 'beta').props.onClick()
+      await w.settle()
+      assert.deepEqual(w.requests.filter((r) => r.path === 'missions/bulk').at(-1).body, { ids: ['m-done'], addTagIds: ['t2'] })
+      assert.equal(tagLine(w.rt.tree, 'beta').props['aria-pressed'], true, 'the check follows')
+      tagLine(w.rt.tree, 'alpha').props.onClick()
+      await w.settle()
+      assert.deepEqual(w.requests.filter((r) => r.path === 'missions/bulk').at(-1).body, { ids: ['m-done'], removeTagIds: ['t1'] })
+      // The row shows its new tags; the other mission is untouched.
+      const pills = find(rowOf(w.rt.tree, 'Done chat'), (x) => x.type === 'span' && x.props.title === 'beta')
+      assert.equal(pills.length, 1)
+      assert.deepEqual(missions[1].tags, [])
+
+      // A new tag typed in the panel lands on that mission.
+      const field = byLabel(tagPanel(w.rt.tree), 'chat.newName')[0]
+      field.props.onChange({ target: { value: 'gamma' } })
+      w.rt.rerender()
+      find(tagPanel(w.rt.tree), (x) => x.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+      await w.settle()
+      assert.deepEqual(w.requests.filter((r) => r.path === 'missions/bulk').at(-1).body, { ids: ['m-done'], addTagIds: ['t-new-3'] })
+      assert.equal(tagLine(w.rt.tree, 'gamma').props['aria-pressed'], true)
+    } finally {
+      w.dispose()
     }
   })
 }
