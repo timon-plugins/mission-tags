@@ -18,8 +18,6 @@
     "tags": "Filtrer par tag",
     "noTags": "Aucun tag pour l’instant.",
     "more": "+{count}",
-    "moreLabel": "{count, plural, one {# autre tag} other {# autres tags}}",
-    "allTags": "Tous les tags",
     "matchPrefix": "Tags :",
     "matchAll": "tous",
     "matchAny": "un des",
@@ -29,10 +27,15 @@
     "hideArchives": "Masquer les archives",
     "agents": "Agents",
     "agentsLabel": "Filtrer par agent",
-    "agentsActive": "Agents : {names}. Changer le filtre par agent",
-    "agentCount": "{count} agents",
     "noAgents": "Aucun agent dans cette liste.",
-    "agentsClear": "Tous les agents"
+    "title": "Filtres",
+    "show": "Afficher les filtres",
+    "hide": "Masquer les filtres",
+    "tagsShort": "Tags",
+    "menuActive": "{name}, {count} sélectionnés",
+    "clear": "Effacer ce filtre",
+    "remove": "Retirer le filtre {name}",
+    "active": "Filtres actifs"
   },
   "list": {
     "count": "{count, plural, =0 {Rien à afficher} one {# élément} other {# éléments}}",

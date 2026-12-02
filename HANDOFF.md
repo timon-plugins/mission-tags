@@ -545,6 +545,10 @@ la raison « à relancer sur Opus », sans bricoler.
   - 2026-12-02 · En-tête : les onglets Missions/Tâches prennent la place du titre du `Tile` (`aria-label` garde le nom
     du widget), l'icône Archives rejoint Actualiser et Réglages. Test `test/widget-layout.test.mjs` ; aide de montage
     du widget partagée (`mountWidget` dans `test/react-double.mjs`).
+  - 2026-12-02 · Filtres repliés par défaut (icône entonnoir à côté de la recherche) ; une liste déroulante multi-choix
+    pour les tags et une pour les agents (`FilterMenu`, lignes dans l'`AnchoredPopover`, D19) ; les valeurs choisies
+    restent visibles en pastilles (`FilterPill`), un clic retire la valeur. `TagBar`, `AgentFilter` et `useWidth`
+    supprimés (`fitPills`/`pillWidth` restent dans `logic.js`, testés, plus utilisés). Test dans `widget-layout`.
 
 ## Journal des décisions
 

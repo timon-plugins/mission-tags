@@ -30,13 +30,11 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
   the current filters, renames it, moves it left or right, or deletes it (with a confirmation).
 - A compact search field (title, agent and tag names, and for missions what was
   said in the conversation, older ones included, with the matching passage in grey; Escape clears it).
-- **Tag filter**: small pills (colour dot and name) on at most two lines; the rest sit behind a **+N**
-  chip that lists every tag. With two tags or more chosen, a small **all / any** toggle appears.
-- **Agent filter** (Missions tab): an **Agents** chip next to the tag pills opens the list of agents
-  found by the other filters; tick one or several. It combines with tags, search and archives, and a
-  saved view keeps it. **All agents** clears it.
-- **Rows**: title on one line, then agent · age · status in grey and up to three tags (+N).
-  Click a row to open the mission (a task opens the mission it launched, or the Kanban board).
+- **Filters**: folded by default behind the filter icon next to the search. Unfolded, a **Tags** dropdown and,
+  in the Missions tab, an **Agents** dropdown each list what you can tick, several at once (the agents are
+  those the other filters keep). They combine with the search and the archives, and a saved view keeps
+  them. What you picked stays on screen as pills, folded or not; a click on a pill removes it. With two
+  tags or more, a small **all / any** switch sits next to the pills.
 - **Grouped by main chat** (Missions tab): a mission launched from another one (a delegation, or a
   Kanban task an orchestrator created) is folded under the conversation that launched it. That
   row shows a count and an arrow that unfold or fold its missions. A mission whose parent is not

@@ -175,8 +175,11 @@ for (const rel of ['src/client.js', 'lib/client.js']) {
       await rt.flush()
     }
     try {
-      const chip = () => find(rt.tree, (x) => x.type === 'button' && x.props['aria-haspopup'] === 'dialog' && String(x.props['aria-label']).startsWith('filter.agents'))[0]
-      assert.ok(chip(), 'the agent picker sits in the missions tab')
+      const chip = () => find(rt.tree, (x) => x.type === 'button' && x.props['aria-haspopup'] === 'dialog' && x.props.title === 'filter.agentsLabel')[0]
+      assert.equal(chip(), undefined, 'the filters are folded at first')
+      byLabel(rt.tree, 'filter.show')[0].props.onClick()
+      rt.rerender()
+      assert.ok(chip(), 'the agent dropdown sits in the missions tab')
       chip().props.onClick()
       rt.rerender()
       const popover = () => find(rt.tree, (x) => x.type === 'AnchoredPopover' && x.props.label === 'filter.agentsLabel')[0]
@@ -191,7 +194,9 @@ for (const rel of ['src/client.js', 'lib/client.js']) {
       option('acme.assistant').props.onClick()
       await settle()
       assert.equal(requests.filter((r) => r.path.startsWith('missions')).at(-1).path, 'missions?archived=hide&agents=acme.coder%2Cacme.assistant')
-      assert.equal(textOf(chip()).includes('filter.agentCount'), true)
+      assert.equal(chip().props['aria-label'], 'filter.menuActive')
+      // Each picked agent shows as a pill.
+      assert.equal(byLabel(rt.tree, 'filter.remove').length, 2)
 
       // Saving a view stores the agents.
       byLabel(rt.tree, 'views.add')[0].props.onClick()

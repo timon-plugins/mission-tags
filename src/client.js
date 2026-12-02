@@ -30,7 +30,7 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -72,6 +72,7 @@ const TAG_ICON = icon(16, path('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7
 const SMALL_TAG_ICON = icon(14, path('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z'), h('circle', { key: 'c', cx: 7.5, cy: 7.5, r: 1.5 }))
 const DASH_ICON = icon(14, path('M5 12h14'))
 const CHEVRON_DOWN = icon(12, path('m6 9 6 6 6-6'))
+const FILTER_ICON = icon(14, path('M22 3H2l8 9.46V19l4 2v-8.54L22 3z'))
 const CHEVRON_RIGHT = icon(12, path('m9 18 6-6-6-6'))
 const BOX_CHECK = icon(10, path('M20 6 9 17l-5-5'))
 const BOX_DASH = icon(10, path('M6 12h12'))
@@ -335,23 +336,6 @@ function Palette({ value, onPick, label, custom }) {
   )
 }
 
-/** Width of an element, followed as it resizes (the tag bar wraps on what really fits). */
-function useWidth(initial) {
-  const ref = React.useRef(null)
-  const [width, setWidth] = React.useState(initial)
-  React.useEffect(() => {
-    const el = ref.current
-    if (!el || typeof ResizeObserver === 'undefined') return undefined
-    const ro = new ResizeObserver((entries) => {
-      const w = Math.floor(entries[0]?.contentRect?.width ?? 0)
-      if (w > 0) setWidth(w)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, width]
-}
-
 // ---------------------------------------------------------------- widget parts
 
 function Tabs({ tab, onChange }) {
@@ -431,54 +415,131 @@ function SearchBox({ value, onChange }) {
   )
 }
 
-/** Tag pills on at most two lines; the rest behind "+N", which lists every tag. */
-function TagBar({ tags, selected, onToggle, match, onMatch }) {
-  const [ref, width] = useWidth(224)
+/**
+ * One filter as a dropdown: a compact button ("Tags ▾", with the count picked) that opens the
+ * list to tick, several at once. Inline rows in the popover, never a menu (D19).
+ */
+function FilterMenu({ label, title, options, selected, onToggle, onClear, empty, children }) {
   const [open, setOpen] = React.useState(false)
-  const moreRef = React.useRef(null)
-  const count = fitPills(tags.map((x) => pillWidth(x.name)), width)
-  const { shown, rest } = splitOverflow(tags, count)
-  const hidden = tags.slice(shown.length)
-  const hiddenSelected = hidden.some((x) => selected.includes(x.id))
+  const ref = React.useRef(null)
+  const count = selected.length
   return h(
-    'div',
-    { style: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 } },
+    React.Fragment,
+    null,
     h(
-      'div',
-      { ref, role: 'group', 'aria-label': t('filter.tags'), style: S.wrap },
-      tags.length
-        ? shown.map((tag) => h(Pill, { key: tag.id, tag, pressed: selected.includes(tag.id), onClick: () => onToggle(tag.id) }))
-        : h('span', { style: S.note }, t('filter.noTags')),
-      rest
-        ? h(More, { count: rest, label: t('filter.moreLabel', { count: rest }), pressed: hiddenSelected || open, buttonRef: moreRef, onClick: () => setOpen((v) => !v) })
-        : null,
+      'button',
+      {
+        ref,
+        type: 'button',
+        className: 'mtg-hover',
+        'aria-haspopup': 'dialog',
+        'aria-expanded': open,
+        'aria-label': count ? t('filter.menuActive', { name: title, count }) : title,
+        title,
+        onClick: () => setOpen((v) => !v),
+        style: {
+          ...S.plain,
+          ...S.line,
+          gap: 3,
+          flex: 'none',
+          height: 22,
+          padding: '0 5px 0 8px',
+          borderRadius: 6,
+          fontSize: 12,
+          color: count || open ? FG : MUTED,
+          fontWeight: count ? 500 : 400,
+          boxShadow: 'inset 0 0 0 1px hsl(var(--border))',
+          background: open ? 'hsl(var(--muted))' : 'transparent',
+        },
+      },
+      h('span', null, label),
+      count ? h('span', { style: { fontSize: 10.5, padding: '0 5px', borderRadius: 999, background: 'hsl(var(--muted))', color: FG } }, String(count)) : null,
+      CHEVRON_DOWN,
     ),
-    selected.length > 1
-      ? h(
-          'div',
-          { style: { ...S.line, ...S.note } },
-          h('span', null, t('filter.matchPrefix')),
-          h(
-            'button',
-            {
-              type: 'button',
-              className: 'mtg-plain',
-              style: { ...S.plain, color: FG, textDecoration: 'underline dotted', textUnderlineOffset: 2 },
-              'aria-label': match === 'any' ? t('filter.matchAnyLabel') : t('filter.matchAllLabel'),
-              onClick: () => onMatch(match === 'any' ? 'all' : 'any'),
-            },
-            match === 'any' ? t('filter.matchAny') : t('filter.matchAll'),
-          ),
-        )
-      : null,
     h(
       AnchoredPopover,
-      { open: open && rest > 0, onClose: () => setOpen(false), anchorRef: moreRef, placement: 'below', label: t('filter.allTags'), width: 220, maxHeight: 320 },
+      { open, onClose: () => setOpen(false), anchorRef: ref, placement: 'below', label: title, width: 220, maxHeight: 320 },
       h(
         'div',
         { style: { ...S.popover, gap: 0, padding: 4 } },
-        tags.map((tag) => h(TagOption, { key: tag.id, tag, checked: selected.includes(tag.id), onToggle: () => onToggle(tag.id) })),
+        options.length
+          ? options.map((opt) =>
+              h(
+                'button',
+                {
+                  key: opt.id,
+                  type: 'button',
+                  className: 'mtg-hover',
+                  'aria-pressed': selected.includes(opt.id),
+                  onClick: () => onToggle(opt.id),
+                  style: { ...S.plain, ...S.line, gap: 8, width: '100%', height: 26, padding: '0 6px', borderRadius: 4, fontSize: 12 },
+                },
+                opt.color ? dot(opt.color, 8) : null,
+                h('span', { style: { ...S.ellipsis, flex: 1 }, title: opt.name }, opt.name),
+                h('span', { style: { width: 14, display: 'inline-flex', color: FG } }, selected.includes(opt.id) ? CHECK_ICON : null),
+              ),
+            )
+          : h('span', { style: { ...S.note, padding: '4px 6px' } }, empty),
+        children,
+        count
+          ? h(
+              'button',
+              { type: 'button', className: 'mtg-hover', onClick: onClear, style: { ...S.plain, ...S.note, width: '100%', height: 24, padding: '0 6px', borderRadius: 4 } },
+              t('filter.clear'),
+            )
+          : null,
       ),
+    ),
+  )
+}
+
+/** A picked filter value as a pill; a click on it removes it from the filter. */
+function FilterPill({ name, color, onRemove }) {
+  return h(
+    'button',
+    {
+      type: 'button',
+      className: 'mtg-pill mtg-plain',
+      'aria-label': t('filter.remove', { name }),
+      title: t('filter.remove', { name }),
+      onClick: onRemove,
+      style: {
+        ...S.plain,
+        ...S.line,
+        gap: 4,
+        flex: 'none',
+        height: 18,
+        maxWidth: 160,
+        padding: '0 4px 0 6px',
+        borderRadius: 999,
+        fontSize: 11,
+        color: FG,
+        background: color ? tint(color, 0.18) : 'hsl(var(--muted))',
+        boxShadow: color ? `inset 0 0 0 1px ${tint(color, 0.45)}` : 'inset 0 0 0 1px hsl(var(--border))',
+      },
+    },
+    color ? dot(color) : null,
+    h('span', { style: S.ellipsis }, name),
+    h('span', { 'aria-hidden': true, style: { display: 'inline-flex', color: MUTED } }, CLOSE_ICON),
+  )
+}
+
+/** The all / any switch of the tag filter, shown with two tags or more. */
+function MatchToggle({ match, onMatch }) {
+  return h(
+    'span',
+    { style: { ...S.line, ...S.note, flex: 'none' } },
+    h('span', null, t('filter.matchPrefix')),
+    h(
+      'button',
+      {
+        type: 'button',
+        className: 'mtg-plain',
+        style: { ...S.plain, color: FG, textDecoration: 'underline dotted', textUnderlineOffset: 2 },
+        'aria-label': match === 'any' ? t('filter.matchAnyLabel') : t('filter.matchAllLabel'),
+        onClick: () => onMatch(match === 'any' ? 'all' : 'any'),
+      },
+      match === 'any' ? t('filter.matchAny') : t('filter.matchAll'),
     ),
   )
 }
@@ -540,84 +601,6 @@ function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded
           expanded ? CHEVRON_DOWN : CHEVRON_RIGHT,
         )
       : null,
-  )
-}
-
-/**
- * The agent filter, next to the tag bar (missions only): a chip naming the picked agents,
- * which opens the list of agents to tick, several at once. Inline rows in the popover,
- * never a menu (D19).
- */
-function AgentFilter({ options, selected, onToggle, onClear }) {
-  const [open, setOpen] = React.useState(false)
-  const ref = React.useRef(null)
-  const active = selected.length > 0
-  const text = !active ? t('filter.agents') : selected.length === 1 ? selected[0] : t('filter.agentCount', { count: selected.length })
-  return h(
-    React.Fragment,
-    null,
-    h(
-      'button',
-      {
-        ref,
-        type: 'button',
-        className: 'mtg-hover',
-        'aria-haspopup': 'dialog',
-        'aria-expanded': open,
-        'aria-label': active ? t('filter.agentsActive', { names: selected.join(', ') }) : t('filter.agentsLabel'),
-        title: active ? selected.join(', ') : t('filter.agentsLabel'),
-        onClick: () => setOpen((v) => !v),
-        style: {
-          ...S.plain,
-          ...S.line,
-          gap: 2,
-          flex: 'none',
-          maxWidth: 140,
-          height: 18,
-          padding: '0 4px 0 7px',
-          borderRadius: 999,
-          fontSize: 11,
-          color: active ? FG : MUTED,
-          fontWeight: active ? 600 : 400,
-          background: active ? 'hsl(var(--muted))' : 'transparent',
-          boxShadow: active ? `inset 0 0 0 1px ${FG}` : 'inset 0 0 0 1px hsl(var(--border))',
-        },
-      },
-      h('span', { style: S.ellipsis }, text),
-      CHEVRON_DOWN,
-    ),
-    h(
-      AnchoredPopover,
-      { open, onClose: () => setOpen(false), anchorRef: ref, placement: 'below', label: t('filter.agentsLabel'), width: 220, maxHeight: 320 },
-      h(
-        'div',
-        { style: { ...S.popover, gap: 0, padding: 4 } },
-        options.length
-          ? options.map((name) =>
-              h(
-                'button',
-                {
-                  key: name,
-                  type: 'button',
-                  className: 'mtg-hover',
-                  'aria-pressed': selected.includes(name),
-                  onClick: () => onToggle(name),
-                  style: { ...S.plain, ...S.line, gap: 8, width: '100%', height: 26, padding: '0 6px', borderRadius: 4, fontSize: 12 },
-                },
-                h('span', { style: { ...S.ellipsis, flex: 1 }, title: name }, name),
-                h('span', { style: { width: 14, display: 'inline-flex', color: FG } }, selected.includes(name) ? CHECK_ICON : null),
-              ),
-            )
-          : h('span', { style: { ...S.note, padding: '4px 6px' } }, t('filter.noAgents')),
-        active
-          ? h(
-              'button',
-              { type: 'button', className: 'mtg-hover', onClick: onClear, style: { ...S.plain, ...S.note, width: '100%', height: 24, padding: '0 6px', borderRadius: 4 } },
-              t('filter.agentsClear'),
-            )
-          : null,
-      ),
-    ),
   )
 }
 
@@ -1412,6 +1395,8 @@ export function apply(ctx) {
     const [agentFacet, setAgentFacet] = React.useState([])
     // Main chats whose launched missions are shown (collapsed by default).
     const [expanded, setExpanded] = React.useState([])
+    // The filter dropdowns stay folded until asked for; picked values show as pills anyway.
+    const [filtersOpen, setFiltersOpen] = React.useState(false)
     const [tags, setTags] = React.useState([])
     const [rules, setRules] = React.useState([])
     const [views, setViews] = React.useState([])
@@ -1545,6 +1530,12 @@ export function apply(ctx) {
     const currentFilter = viewFilterOf({ tags: selected, match, q: text, archives, agents })
     const open = (item) => ctx.navigate(targetPath(tab, item))
     const bar = sortTags(tags, tab).filter((x) => ((tab === 'tasks' ? x.task_count : x.mission_count) ?? 0) > 0 || selected.includes(x.id))
+    // Picked values, always on screen: tags first, then agents (missions only).
+    const pills = [
+      ...selected.map((id) => tags.find((x) => x.id === id)).filter(Boolean).map((x) => ({ key: `t:${x.id}`, name: x.name, color: x.color, remove: () => setSelected((cur) => cur.filter((y) => y !== x.id)) })),
+      ...(tab === 'missions' ? agents.map((name) => ({ key: `a:${name}`, name, color: null, remove: () => setAgents((cur) => cur.filter((y) => y !== name)) })) : []),
+    ]
+    const filterCount = pills.length
     const filtering = selected.length > 0 || q !== '' || text !== '' || (tab === 'missions' && agents.length > 0)
 
     // One header line: the tabs where the title was, then archives, refresh and settings.
@@ -1583,22 +1574,48 @@ export function apply(ctx) {
               })
             : h(
                 'div',
-                { style: { ...S.wrap, gap: 6 } },
+                { style: { ...S.line, gap: 4 } },
                 h(SearchBox, { value: text, onChange: setText }),
+                h(
+                  IconButton,
+                  { label: filtersOpen ? t('filter.hide') : t('filter.show'), expanded: filtersOpen, pressed: filtersOpen || filterCount > 0, onClick: () => setFiltersOpen((v) => !v) },
+                  FILTER_ICON,
+                ),
               ),
-          h(
-            'div',
-            { style: { ...S.line, alignItems: 'flex-start', gap: 6 } },
-            tab === 'missions'
-              ? h(AgentFilter, {
-                  options: agentOptions(agentFacet, agents),
-                  selected: agents,
-                  onToggle: (name) => setAgents((cur) => toggleId(cur, name)),
-                  onClear: () => setAgents([]),
-                })
-              : null,
-            h('div', { style: { flex: 1, minWidth: 0 } }, h(TagBar, { tags: bar, selected, onToggle: (id) => setSelected((cur) => toggleId(cur, id)), match, onMatch: setMatch })),
-          ),
+          filtersOpen
+            ? h(
+                'div',
+                { role: 'group', 'aria-label': t('filter.title'), style: { ...S.wrap, gap: 6 } },
+                h(FilterMenu, {
+                  label: t('filter.tagsShort'),
+                  title: t('filter.tags'),
+                  options: bar.map((x) => ({ id: x.id, name: x.name, color: x.color })),
+                  selected,
+                  onToggle: (id) => setSelected((cur) => toggleId(cur, id)),
+                  onClear: () => setSelected([]),
+                  empty: t('filter.noTags'),
+                }),
+                tab === 'missions'
+                  ? h(FilterMenu, {
+                      label: t('filter.agents'),
+                      title: t('filter.agentsLabel'),
+                      options: agentOptions(agentFacet, agents).map((name) => ({ id: name, name })),
+                      selected: agents,
+                      onToggle: (name) => setAgents((cur) => toggleId(cur, name)),
+                      onClear: () => setAgents([]),
+                      empty: t('filter.noAgents'),
+                    })
+                  : null,
+              )
+            : null,
+          pills.length || selected.length > 1
+            ? h(
+                'div',
+                { role: 'group', 'aria-label': t('filter.active'), style: { ...S.wrap, gap: 4 } },
+                ...pills.map((p) => h(FilterPill, { key: p.key, name: p.name, color: p.color, onRemove: p.remove })),
+                selected.length > 1 ? h(MatchToggle, { key: 'match', match, onMatch: setMatch }) : null,
+              )
+            : null,
           status === 'error'
             ? h('div', { role: 'alert', style: S.note }, t('errors.unavailable'))
             : status === 'loading'
