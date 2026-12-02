@@ -48,6 +48,7 @@
     "count": "{count, plural, =0 {Nothing to show} one {# item} other {# items}}",
     "empty": "Nothing matches these filters.",
     "emptyAll": "Nothing here yet.",
+    "working": "Working",
     "untitled": "Untitled",
     "archived": "Archived",
     "truncated": "Only the most recent items are listed. Pick a tag to reach older ones.",

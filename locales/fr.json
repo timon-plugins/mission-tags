@@ -48,6 +48,7 @@
     "count": "{count, plural, =0 {Rien à afficher} one {# élément} other {# éléments}}",
     "empty": "Rien ne correspond à ces filtres.",
     "emptyAll": "Rien ici pour l’instant.",
+    "working": "En cours",
     "untitled": "Sans titre",
     "archived": "Archivée",
     "truncated": "Seuls les éléments les plus récents sont listés. Choisissez un tag pour atteindre les plus anciens.",

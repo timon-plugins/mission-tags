@@ -96,6 +96,10 @@ const archiveIcon = (size) => icon(size, h('rect', { key: 'r', x: 2, y: 3, width
 // in <head> (it must reach the popovers, which render in a portal) and removed on unload.
 const STYLES = `
 .mtg-hover:hover{background:hsl(var(--muted))}
+.mtg-open:active{background:hsl(var(--primary) / 0.18)}
+@keyframes mtg-ping{75%,100%{transform:scale(2);opacity:0}}
+.mtg-ping{animation:mtg-ping 1.6s cubic-bezier(0,0,.2,1) infinite}
+@media (prefers-reduced-motion:reduce){.mtg-ping{display:none}}
 .mtg-chip .mtg-more{opacity:0}
 .mtg-chip:hover .mtg-more,.mtg-chip:focus-within .mtg-more,.mtg-more[data-state=open],.mtg-more[aria-expanded=true]{opacity:1}
 @media (hover:none){.mtg-chip .mtg-more{opacity:1}}
@@ -134,12 +138,13 @@ const S = {
 /**
  * A display preference of this widget, kept in the browser (a person's layout, not data):
  * `[value, set]` like useState. Without storage it lives for the page only.
+ * `area` 'sessionStorage' keeps it for the browser tab only (the filter on screen).
  */
-function usePref(name, initial) {
+function usePref(name, initial, area = 'localStorage') {
   const key = `mission-tags:${name}`
   const [value, setValue] = React.useState(() => {
     try {
-      const raw = globalThis.localStorage?.getItem(key)
+      const raw = globalThis[area]?.getItem(key)
       return raw === null || raw === undefined ? initial : JSON.parse(raw)
     } catch {
       return initial
@@ -149,7 +154,7 @@ function usePref(name, initial) {
     setValue((cur) => {
       const v = typeof next === 'function' ? next(cur) : next
       try {
-        globalThis.localStorage?.setItem(key, JSON.stringify(v))
+        globalThis[area]?.setItem(key, JSON.stringify(v))
       } catch {}
       return v
     })
@@ -608,7 +613,21 @@ function MatchToggle({ match, onMatch }) {
   )
 }
 
-function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded = false, onExpand, onMenu }) {
+/** A running mission's dot and its halo, as Timon's Missions rail draws one (`WorkingDot`). */
+function WorkingDot() {
+  const color = 'hsl(var(--warning))'
+  return h(
+    'span',
+    { role: 'img', 'aria-label': t('list.working'), title: t('list.working'), style: { position: 'relative', display: 'inline-grid', width: 8, height: 8, flex: 'none' } },
+    h('span', { 'aria-hidden': true, className: 'mtg-ping', style: { position: 'absolute', inset: 0, borderRadius: 999, opacity: 0.7, background: color } }),
+    h('span', { 'aria-hidden': true, style: { position: 'relative', width: 8, height: 8, borderRadius: 999, background: color } }),
+  )
+}
+
+/** Background of the row on screen in the chat, or whose menu is open: the click shows. */
+const ROW_ACTIVE = 'hsl(var(--primary) / 0.12)'
+
+function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded = false, onExpand, onMenu, active = false }) {
   const title = item.title || t('list.untitled')
   const when = formatRelativeTime(tab === 'tasks' ? (item.updated_at ?? item.created_at) : item.started_at)
   const meta = [item.agent ?? t('list.noAgent'), when, item.status, item.archived ? t('list.archived') : null].filter(Boolean).join(' · ')
@@ -618,6 +637,7 @@ function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded
     'li',
     {
       className: 'mtg-row',
+      'data-active': active ? 'true' : undefined,
       // The same right-click menu as Timon's own Missions list (missions only).
       onContextMenu: onMenu
         ? (e) => {
@@ -630,7 +650,7 @@ function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded
         gap: 2,
         paddingLeft: 4,
         borderRadius: 6,
-        background: picked ? 'hsl(var(--muted))' : undefined,
+        background: active ? ROW_ACTIVE : picked ? 'hsl(var(--muted))' : undefined,
         // A mission launched from another one sits under its main chat.
         ...(depth ? { marginLeft: 14, borderTopLeftRadius: 0, borderBottomLeftRadius: 0, boxShadow: 'inset 1px 0 0 hsl(var(--border))' } : null),
       },
@@ -640,7 +660,8 @@ function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded
       'button',
       {
         type: 'button',
-        className: 'mtg-hover',
+        className: active ? 'mtg-open' : 'mtg-hover mtg-open',
+        'aria-current': active ? 'true' : undefined,
         style: { ...S.plain, display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0, padding: '4px 6px 4px 4px', borderRadius: 6, opacity: item.archived ? 0.6 : 1 },
         title,
         onClick: () => onOpen(item),
@@ -654,7 +675,12 @@ function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded
             }
           : undefined,
       },
-      h('span', { style: { ...S.ellipsis, display: 'block', fontSize: 13, lineHeight: '18px', fontWeight: 500 } }, title),
+      h(
+        'span',
+        { style: { ...S.line, gap: 6 } },
+        tab === 'missions' && item.status === 'running' ? h(WorkingDot) : null,
+        h('span', { style: { ...S.ellipsis, display: 'block', fontSize: 13, lineHeight: '18px', fontWeight: 500 } }, title),
+      ),
       // Found inside the conversation: what it says around the words searched.
       item.match ? h('span', { title: item.match, style: { ...S.ellipsis, ...S.note, display: 'block', fontStyle: 'italic' } }, item.match) : null,
       h(
@@ -1683,12 +1709,31 @@ export function apply(ctx) {
     return res.status === 204 ? null : res.json()
   }
 
+  // A pushState fires no event: the widgets learn of it through this one.
+  const MOVED = 'mission-tags:moved'
+  /** The mission named by an address on the chat page, or null. */
+  const missionOf = (href) => {
+    try {
+      const u = new URL(href, 'http://x')
+      return u.pathname === '/chat' ? u.searchParams.get('mission') : null
+    } catch {
+      return null
+    }
+  }
+  const missionOnScreen = () => {
+    const here = globalThis.window?.location?.href
+    return here ? missionOf(here) : lastOpened
+  }
+  /** Without a page (tests), the last mission opened stands for the one on screen. */
+  let lastOpened = null
+
   /**
    * Opens a Timon address the way Timon's own Missions list does: from a chat to another
    * chat, a `pushState` (Next follows it, only the conversation is re-keyed, the islands
    * and this widget stay mounted); the same address, nothing; anything else, `ctx.navigate`.
    */
   function openHref(href) {
+    lastOpened = missionOf(href) ?? lastOpened
     const win = globalThis.window
     const here = win?.location?.href
     const mode = here && win.history ? chatNavigationMode(href, here) : 'reload'
@@ -1696,6 +1741,7 @@ export function apply(ctx) {
     if (mode === 'history') {
       const to = new URL(href, here)
       win.history.pushState(null, '', `${to.pathname}${to.search}${to.hash}`)
+      win.dispatchEvent?.(new Event(MOVED))
       return
     }
     ctx.navigate(href)
@@ -1703,16 +1749,34 @@ export function apply(ctx) {
 
   // `handle` from API 17, `poignee` before: the island's drag handle and menu.
   function MissionTagsWidget({ className, handle, poignee }) {
-    const [tab, setTab] = React.useState('missions')
-    const [selected, setSelected] = React.useState([])
-    const [match, setMatch] = React.useState('all')
-    const [text, setText] = React.useState('')
-    const [q, setQ] = React.useState('')
-    const [archives, setArchives] = React.useState(false)
-    const [agents, setAgents] = React.useState([])
+    // The filter on screen outlives the widget: Timon remounts it when a mission opens in
+    // another project's workspace, or reloads the page; the browser tab keeps it.
+    const [tab, setTab] = usePref('tab', 'missions', 'sessionStorage')
+    const [selected, setSelected] = usePref('tags', [], 'sessionStorage')
+    const [match, setMatch] = usePref('match', 'all', 'sessionStorage')
+    const [text, setText] = usePref('text', '', 'sessionStorage')
+    const [q, setQ] = React.useState(text)
+    const [archives, setArchives] = usePref('archives', false, 'sessionStorage')
+    const [agents, setAgents] = usePref('agents', [], 'sessionStorage')
     const [agentFacet, setAgentFacet] = React.useState([])
     // Main chats whose launched missions are shown (collapsed by default).
-    const [expanded, setExpanded] = React.useState([])
+    const [expanded, setExpanded] = usePref('expanded', [], 'sessionStorage')
+    // The mission on screen in the chat, highlighted in the list.
+    const [onScreen, setOnScreen] = React.useState(missionOnScreen)
+    React.useEffect(() => {
+      const win = globalThis.window
+      if (!win?.location) return undefined
+      const sync = () => setOnScreen(missionOnScreen())
+      win.addEventListener('popstate', sync)
+      win.addEventListener(MOVED, sync)
+      // Timon's own links (its Missions list) move the page without telling anyone.
+      const id = setInterval(sync, 1000)
+      return () => {
+        win.removeEventListener('popstate', sync)
+        win.removeEventListener(MOVED, sync)
+        clearInterval(id)
+      }
+    }, [])
     // The tag and agent dropdowns show by default; the filter icon hides them (picked values stay as pills).
     const [filtersOpen, setFiltersOpen] = usePref('filters', true)
     // The whole search and filter block folds into a one-line summary.
@@ -1854,6 +1918,7 @@ export function apply(ctx) {
         setTagging(item.id)
       } else if (kind === 'open') {
         if (opts.edge && openInIsland?.(chatIsland(item.agent, item.id), { edge: opts.edge })) return
+        setOnScreen(item.id)
         openHref(targetPath('missions', item))
       } else if (kind === 'copy') {
         await navigator.clipboard?.writeText(opts.text).then(() => setNotice(t('menu.copied', { text: opts.text })), () => fail('menu.copyFailed'))
@@ -1932,7 +1997,11 @@ export function apply(ctx) {
       setTab('missions')
     }
     const currentFilter = viewFilterOf({ tags: selected, match, q: text, archives, agents })
-    const open = (item) => openHref(targetPath(tab, item))
+    const open = (item) => {
+      const id = tab === 'missions' ? item.id : item.mission_id
+      if (id) setOnScreen(id) // the click shows at once, even when the page has to load
+      openHref(targetPath(tab, item))
+    }
     const bar = sortTags(tags, tab).filter((x) => ((tab === 'tasks' ? x.task_count : x.mission_count) ?? 0) > 0 || selected.includes(x.id))
     // Picked values, always on screen: tags first, then agents (missions only).
     const pills = [
@@ -2091,6 +2160,7 @@ export function apply(ctx) {
                             expanded: expanded.includes(item.id),
                             onExpand: (id) => setExpanded((cur) => toggleId(cur, id)),
                             onMenu: tab === 'missions' ? openMenu : undefined,
+                    active: (!!onScreen && (tab === 'missions' ? item.id : item.mission_id) === onScreen) || menu?.item?.id === item.id || tagging === item.id,
                           }),
                         ),
                       )

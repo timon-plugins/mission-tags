@@ -578,6 +578,12 @@ la raison « à relancer sur Opus », sans bricoler.
     (`app/src/lib/chat-navigation.ts`) — de `/chat` à `/chat`, `history.pushState` (seule la conversation change,
     îlots et widget restent montés) ; même adresse, rien ; sinon `ctx.navigate`. `targetPath` porte `agent=` (sans
     lui, `ChatRoute` n'affiche qu'une ligne « Chargement » le temps de résoudre l'agent : rechargement gardé dans ce cas).
+  - 2026-12-02 · Le filtre (onglet, recherche, tags, ET/OU, agents, archives, groupes dépliés) est gardé en
+    `sessionStorage` (`usePref(…, 'sessionStorage')`) : Timon remonte le widget quand la mission ouverte vit dans le
+    workspace d'un autre projet, ou recharge la page. Ligne de la mission à l'écran (et celle du menu clic droit)
+    sur fond `primary / 0.12`, `:active` plus marqué ; suivie par `popstate`, un événement après `pushState` et un
+    relevé chaque seconde (les liens de Timon ne préviennent pas). Mission `running` : point `--warning` avec halo
+    `ping`, comme `WorkingDot` du rail Missions de Timon. Test `keep-state`.
 
 ## Journal des décisions
 

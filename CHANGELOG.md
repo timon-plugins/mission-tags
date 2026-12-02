@@ -27,6 +27,9 @@ Notable changes to the mission-tags plugin. The format follows
   arrow folds them into a one-line summary of the current search and filters.
 - `GET /missions` returns `parent_id`, `session_id`, the `agents` the picker offers and, for a match
   inside a conversation, `match`; it accepts `agents=a,b`. View filters store `agents`.
+- The mission on screen, and the one whose right-click menu is open, have their own background;
+  a click shows at once.
+- A running mission shows a pulsing dot, like Timon's Missions list.
 
 ### Changed
 
@@ -41,6 +44,8 @@ Notable changes to the mission-tags plugin. The format follows
 ### Fixed
 - Opening a mission from the widget while on a chat no longer reloads the page: only the
   conversation changes, the islands and the widget (scroll, filters) stay as they are.
+- The widget keeps its filter (tab, search, tags, agents, archives) for the browser tab: opening
+  a mission in another project's workspace no longer resets it.
 
 ### Security
 
