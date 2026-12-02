@@ -567,6 +567,8 @@ la raison « à relancer sur Opus », sans bricoler.
     État replié / filtres masqués gardé dans `localStorage` (`usePref`, clés `mission-tags:*`). Tests `widget-layout`.
   - 2026-12-02 · Clic droit → **Tags…** : le `TagPanel` du chat, ancré au point du clic, pour cette seule mission ; écrit
     par `POST /missions/bulk` (`ids: [id]`, source `user`), la ligne et les coches suivent. Test dans `mission-menu`.
+  - 2026-12-02 · `CHANGELOG.md` créé (Keep a Changelog) : section « Unreleased » pour les itérations directes, 0.1.0 pour
+    l'existant. Hors de `files` du paquet (le test du manifeste fige cette liste) ; pas de tag git `v0.1.0` encore.
 
 ## Journal des décisions
 
