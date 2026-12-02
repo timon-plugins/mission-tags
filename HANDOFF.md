@@ -542,6 +542,9 @@ la raison « à relancer sur Opus », sans bricoler.
     Timon (`ctx.missions.search`, permission **`missions:transcript` ajoutée**, la section 2 l'excluait), ramène les
     conversations hors de la fenêtre récente, et renvoie `match` (extrait) affiché en gris sous le titre. Sans la
     permission, repli sur titres/agents/tags. Test de non-régression `test/content-search.test.mjs` (« programmation »).
+  - 2026-12-02 · En-tête : les onglets Missions/Tâches prennent la place du titre du `Tile` (`aria-label` garde le nom
+    du widget), l'icône Archives rejoint Actualiser et Réglages. Test `test/widget-layout.test.mjs` ; aide de montage
+    du widget partagée (`mountWidget` dans `test/react-double.mjs`).
 
 ## Journal des décisions
 

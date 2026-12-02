@@ -127,7 +127,7 @@ test('visibleRows shows a group\'s children only when it is expanded', () => {
 
 // ---------------------------------------------------------------- the widget itself
 
-import { createRuntime, textOf, find, byLabel, load } from './react-double.mjs'
+import { textOf, find, byLabel, mountWidget as mountWidgetWith } from './react-double.mjs'
 
 const MISSIONS = [
   { id: 'task', title: 'Kanban task', agent: 'acme.coder', parent_id: 'chat', started_at: 4000, tags: [] },
@@ -136,34 +136,7 @@ const MISSIONS = [
   { id: 'alone', title: 'Other chat', agent: 'acme.assistant', parent_id: null, started_at: 500, tags: [] },
 ]
 
-async function mountWidget(rel) {
-  const rt = createRuntime()
-  const mod = await load(rel, rt)
-  const requests = []
-  const ctx = {
-    api: async (path, init) => {
-      requests.push({ method: init?.method ?? 'GET', path, body: init?.body ? JSON.parse(init.body) : undefined })
-      let body = {}
-      if (path === 'tags') body = { tags: [] }
-      else if (path === 'rules') body = { rules: [] }
-      else if (path === 'views' && !init?.method) body = { views: [] }
-      else if (path === 'views') body = { view: { id: 'v1', name: 'Coders', filter: JSON.parse(init.body).filter } }
-      else if (path.startsWith('missions')) {
-        const picked = new URLSearchParams(path.split('?')[1] ?? '').get('agents')?.split(',') ?? []
-        body = { missions: MISSIONS.filter((m) => !picked.length || picked.includes(m.agent)), agents: ['acme.assistant', 'acme.coder'] }
-      }
-      return { ok: true, status: 200, json: async () => body }
-    },
-    navigate: () => {},
-    slots: { register: (entry, component) => (registered.push({ entry, component }), () => {}) },
-  }
-  const registered = []
-  const dispose = mod.apply(ctx)
-  const widget = registered.find((r) => r.entry.slot === 'cockpit.widget').component
-  rt.mount({ type: widget, props: {}, children: [] })
-  await rt.flush()
-  return { rt, requests, dispose }
-}
+const mountWidget = (rel) => mountWidgetWith(rel, { missions: MISSIONS, agents: ['acme.assistant', 'acme.coder'] })
 
 const rowTitles = (tree) => find(tree, (x) => x.type === 'li').map((li) => find(li, (x) => x.type === 'button' && typeof x.props.title === 'string' && !x.props['aria-label'])[0]?.props.title)
 

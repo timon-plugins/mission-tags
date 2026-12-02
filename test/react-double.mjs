@@ -192,3 +192,52 @@ export const useChatMessage = () => ({ role: 'agent', missionId: 'm1' })`,
   }
 }
 
+
+/**
+ * Mounts the real widget over a fake `ctx.api`: `missions` (rows, filtered by `?agents=`),
+ * `agents` (the picker's choices), `tags`, and `fetch` for Timon's own routes. Every request
+ * is recorded in `requests`.
+ */
+export async function mountWidget(rel, { missions = [], agents = [], tags = [], views = [], fetch: fetchStub } = {}) {
+  const rt = createRuntime()
+  const mod = await load(rel, rt)
+  const requests = []
+  const fetched = []
+  globalThis.fetch = async (url, init) => {
+    fetched.push({ url: String(url), method: init?.method ?? 'GET', body: init?.body ? JSON.parse(init.body) : undefined })
+    return fetchStub ? fetchStub(String(url), init) : { ok: true, status: 200, json: async () => ({}) }
+  }
+  const ctx = {
+    api: async (path, init) => {
+      requests.push({ method: init?.method ?? 'GET', path, body: init?.body ? JSON.parse(init.body) : undefined })
+      let body = {}
+      if (path === 'tags') body = { tags }
+      else if (path === 'rules') body = { rules: [] }
+      else if (path === 'views' && !init?.method) body = { views }
+      else if (path === 'views') body = { view: { id: 'v1', name: 'Saved', filter: JSON.parse(init.body).filter } }
+      else if (path.startsWith('missions')) {
+        const query = new URLSearchParams(path.split('?')[1] ?? '')
+        const picked = query.get('agents')?.split(',') ?? []
+        const tagIds = query.get('tags')?.split(',') ?? []
+        body = {
+          missions: missions.filter((m) => (!picked.length || picked.includes(m.agent)) && tagIds.every((id) => (m.tags ?? []).some((x) => x.id === id))),
+          agents,
+        }
+      }
+      return { ok: true, status: 200, json: async () => body }
+    },
+    navigate: (to) => requests.push({ method: 'NAVIGATE', path: to }),
+    slots: { register: (entry, component) => (registered.push({ entry, component }), () => {}) },
+  }
+  const registered = []
+  const dispose = mod.apply(ctx)
+  const widget = registered.find((r) => r.entry.slot === 'cockpit.widget').component
+  rt.mount({ type: widget, props: {}, children: [] })
+  await rt.flush()
+  /** A gesture re-renders, its effect sends the request, then the answer is drawn. */
+  const settle = async () => {
+    rt.rerender()
+    await rt.flush()
+  }
+  return { rt, requests, fetched, dispose, settle }
+}

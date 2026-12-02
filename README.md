@@ -23,13 +23,13 @@ agent or later event puts it back on that mission or task. Ticking it again lift
 Add **Mission tags** to the cockpit (or a chat column, 240 px and up). It lists missions and, in a
 second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon's own controls:
 
-- **Header**: refresh and settings (gear) icons, with tooltips.
+- **Header**: the **Missions / Tasks** tabs, then the archive icon (Missions tab only: shows or hides
+  archived missions), refresh and settings (gear) icons, with tooltips.
 - **Views**: compact chips, **All** (no filter) then your saved views; the small **+** saves the
   current filters under a name (Enter). Each view's **…** menu (shown on hover or focus) updates it with
   the current filters, renames it, moves it left or right, or deletes it (with a confirmation).
-- **Missions / Tasks** tabs, a compact search field (title, agent and tag names, and for missions what was
-  said in the conversation, older ones included, with the matching passage in grey; Escape clears it) and
-  an archive icon that shows or hides archived missions.
+- A compact search field (title, agent and tag names, and for missions what was
+  said in the conversation, older ones included, with the matching passage in grey; Escape clears it).
 - **Tag filter**: small pills (colour dot and name) on at most two lines; the rest sit behind a **+N**
   chip that lists every tag. With two tags or more chosen, a small **all / any** toggle appears.
 - **Agent filter** (Missions tab): an **Agents** chip next to the tag pills opens the list of agents
