@@ -30,6 +30,7 @@ export default { createElement, Fragment: 'fragment', useState, useEffect() {}, 
 ${KIT.map((name) => `export const ${name} = '${name}'`).join('\n')}
 export const createTranslator = () => (key) => key
 export const formatRelativeTime = () => '3 min'
+export const openInIsland = (content, opts) => (globalThis.__mtIsland ? globalThis.__mtIsland(content, opts) : false)
 export const confirmAction = async () => true
 export const useChatMessage = () => ({ role: 'agent', missionId: 'm1' })`,
   '@timon/api': 'export default {}',

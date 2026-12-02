@@ -27,6 +27,7 @@ import {
   MessageActionButton,
   useChatMessage,
   confirmAction,
+  openInIsland,
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
@@ -72,6 +73,15 @@ const TAG_ICON = icon(16, path('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7
 const SMALL_TAG_ICON = icon(14, path('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z'), h('circle', { key: 'c', cx: 7.5, cy: 7.5, r: 1.5 }))
 const DASH_ICON = icon(14, path('M5 12h14'))
 const CHEVRON_DOWN = icon(12, path('m6 9 6 6 6-6'))
+const PENCIL_ICON = icon(14, path('M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z'))
+const FORK_ICON = icon(14, h('circle', { key: 'a', cx: 6, cy: 6, r: 2 }), h('circle', { key: 'b', cx: 18, cy: 6, r: 2 }), h('circle', { key: 'c', cx: 12, cy: 18, r: 2 }), path('M6 8v1a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V8'), path('M12 12v4'))
+const COPY_ICON = icon(14, h('rect', { key: 'r', x: 8, y: 8, width: 14, height: 14, rx: 2 }), path('M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2'))
+const PIN_ICON = icon(14, path('M12 17v5'), path('M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'))
+const TRASH_ICON = icon(14, path('M3 6h18'), path('M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6'), path('M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'))
+const STOP_ICON = icon(14, h('rect', { key: 'r', x: 6, y: 6, width: 12, height: 12, rx: 1 }))
+const OPEN_HERE_ICON = icon(14, path('M15 3h6v6'), path('M10 14 21 3'), path('M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'))
+const PANEL_RIGHT_ICON = icon(14, h('rect', { key: 'r', x: 3, y: 3, width: 18, height: 18, rx: 2 }), path('M15 3v18'))
+const PANEL_LEFT_ICON = icon(14, h('rect', { key: 'r', x: 3, y: 3, width: 18, height: 18, rx: 2 }), path('M9 3v18'))
 const FILTER_ICON = icon(14, path('M22 3H2l8 9.46V19l4 2v-8.54L22 3z'))
 const CHEVRON_RIGHT = icon(12, path('m9 18 6-6-6-6'))
 const BOX_CHECK = icon(10, path('M20 6 9 17l-5-5'))
@@ -544,7 +554,7 @@ function MatchToggle({ match, onMatch }) {
   )
 }
 
-function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded = false, onExpand }) {
+function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded = false, onExpand, onMenu }) {
   const title = item.title || t('list.untitled')
   const when = formatRelativeTime(tab === 'tasks' ? (item.updated_at ?? item.created_at) : item.started_at)
   const meta = [item.agent ?? t('list.noAgent'), when, item.status, item.archived ? t('list.archived') : null].filter(Boolean).join(' · ')
@@ -554,6 +564,13 @@ function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded
     'li',
     {
       className: 'mtg-row',
+      // The same right-click menu as Timon's own Missions list (missions only).
+      onContextMenu: onMenu
+        ? (e) => {
+            e.preventDefault()
+            onMenu(item, { x: e.clientX, y: e.clientY })
+          }
+        : undefined,
       style: {
         ...S.line,
         gap: 2,
@@ -573,6 +590,15 @@ function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded
         style: { ...S.plain, display: 'flex', flexDirection: 'column', gap: 2, flex: 1, minWidth: 0, padding: '4px 6px 4px 4px', borderRadius: 6, opacity: item.archived ? 0.6 : 1 },
         title,
         onClick: () => onOpen(item),
+        // The keyboard's menu key or Shift+F10 opens the same menu, under the row.
+        onKeyDown: onMenu
+          ? (e) => {
+              if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return
+              e.preventDefault()
+              const r = e.currentTarget?.getBoundingClientRect?.()
+              onMenu(item, r ? { x: r.left + 8, y: r.bottom } : { x: 0, y: 0 })
+            }
+          : undefined,
       },
       h('span', { style: { ...S.ellipsis, display: 'block', fontSize: 13, lineHeight: '18px', fontWeight: 500 } }, title),
       // Found inside the conversation: what it says around the words searched.
@@ -601,6 +627,107 @@ function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded
           expanded ? CHEVRON_DOWN : CHEVRON_RIGHT,
         )
       : null,
+  )
+}
+
+// ---------------------------------------------------------------- right-click menu
+
+/** Timon's own route for a mission, as its Missions list calls it (same session, same rights). */
+const missionRoute = (id, rest = '') => `/api/ui/missions/${encodeURIComponent(id)}${rest}`
+
+/** Where Timon opens a conversation in an island: the same content its Missions list opens. */
+const chatIsland = (agent, missionId) => ({ type: '@timon/missions:chat', params: { agent, missionId, fresh: false } })
+
+/** Shortened id shown beside "Copy CLI session ID", like Timon's menu. */
+const shortId = (id, n = 8) => (id.length > n + 1 ? `${id.slice(0, n)}…` : id)
+
+/**
+ * The menu of a mission's row, opened by a right click or the menu key: the entries of
+ * Timon's own Missions list (open here or in an island, rename, fork, copy the ids, pin,
+ * archive, delete, stop), drawn as inline rows in the panel (D19). `act` runs a gesture
+ * and reports its outcome; `pinned` is null while Timon's answer is awaited.
+ */
+function MissionMenu({ item, pinned, act, onClose }) {
+  const [renaming, setRenaming] = React.useState(false)
+  const [name, setName] = React.useState(item.title ?? '')
+  const running = item.status === 'running'
+  const entry = (key, label, iconNode, onSelect, opts = {}) =>
+    h(
+      'button',
+      {
+        key,
+        type: 'button',
+        role: 'menuitem',
+        className: 'mtg-hover',
+        disabled: opts.disabled,
+        title: opts.title,
+        onClick: onSelect,
+        style: {
+          ...S.plain,
+          ...S.line,
+          gap: 8,
+          width: '100%',
+          height: 26,
+          padding: '0 6px',
+          borderRadius: 4,
+          fontSize: 12,
+          color: opts.danger ? 'hsl(var(--destructive))' : FG,
+          opacity: opts.disabled ? 0.5 : 1,
+        },
+      },
+      h('span', { 'aria-hidden': true, style: { display: 'inline-flex', width: 14, color: opts.danger ? 'inherit' : MUTED } }, iconNode),
+      h('span', { style: { ...S.ellipsis, flex: 1 } }, label),
+      opts.detail ? h('span', { style: { ...S.note, fontFamily: 'ui-monospace, monospace' } }, opts.detail) : null,
+    )
+  const openButton = (key, label, iconNode, onClick) =>
+    h(IconButton, { key, label, onClick }, iconNode)
+  const submitRename = (e) => {
+    e.preventDefault()
+    act('rename', { title: name })
+  }
+  return h(
+    'div',
+    { role: 'menu', 'aria-label': t('menu.label', { title: item.title || t('list.untitled') }), style: { ...S.popover, gap: 0, padding: 4 } },
+    h(
+      'div',
+      { style: { ...S.line, gap: 8, height: 28, padding: '0 2px 0 6px' } },
+      h('span', { style: { flex: 1, fontSize: 12 } }, t('menu.open')),
+      openButton('here', t('menu.openHere'), OPEN_HERE_ICON, () => act('open')),
+      openButton('right', t('menu.openRight'), PANEL_RIGHT_ICON, () => act('open', { edge: 'right' })),
+      openButton('left', t('menu.openLeft'), PANEL_LEFT_ICON, () => act('open', { edge: 'left' })),
+    ),
+    renaming
+      ? h(
+          'form',
+          { onSubmit: submitRename, style: { padding: '2px 4px' } },
+          h(Input, {
+            autoFocus: true,
+            value: name,
+            maxLength: 200,
+            'aria-label': t('menu.renameLabel'),
+            placeholder: t('menu.renamePlaceholder'),
+            onChange: (e) => setName(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key !== 'Escape') return
+              // Escape leaves the field, not the menu.
+              e.preventDefault()
+              e.stopPropagation()
+              setRenaming(false)
+            },
+            style: S.field,
+          }),
+        )
+      : entry('rename', t('menu.rename'), PENCIL_ICON, () => setRenaming(true)),
+    entry('fork', t('menu.fork'), FORK_ICON, () => act('fork')),
+    entry('copy-id', t('menu.copyId'), COPY_ICON, () => act('copy', { text: item.id })),
+    item.session_id ? entry('copy-session', t('menu.copySession'), COPY_ICON, () => act('copy', { text: item.session_id }), { detail: shortId(item.session_id), title: item.session_id }) : null,
+    h(Separator, { key: 'sep' }),
+    pinned === true
+      ? entry('unpin', t('menu.unpin'), PIN_ICON, () => act('pin', { on: false }))
+      : entry('pin', t('menu.pin'), PIN_ICON, () => act('pin', { on: true }), { disabled: pinned === null }),
+    item.archived ? entry('restore', t('menu.restore'), archiveIcon(14), () => act('archive', { on: false })) : entry('archive', t('menu.archive'), archiveIcon(14), () => act('archive', { on: true })),
+    running ? null : entry('delete', t('menu.delete'), TRASH_ICON, () => act('delete'), { danger: true }),
+    running ? entry('stop', t('menu.stop'), STOP_ICON, () => act('stop'), { danger: true }) : null,
   )
 }
 
@@ -1397,6 +1524,10 @@ export function apply(ctx) {
     const [expanded, setExpanded] = React.useState([])
     // The filter dropdowns stay folded until asked for; picked values show as pills anyway.
     const [filtersOpen, setFiltersOpen] = React.useState(false)
+    // Right-click menu of a mission row: the row, where it opened, and its pin in Timon.
+    const [menu, setMenu] = React.useState(null)
+    const [pinned, setPinned] = React.useState(null)
+    const menuAnchor = React.useRef(null)
     const [tags, setTags] = React.useState([])
     const [rules, setRules] = React.useState([])
     const [views, setViews] = React.useState([])
@@ -1493,6 +1624,76 @@ export function apply(ctx) {
         setNotice(t('errors.unavailable'))
       } finally {
         setBulkBusy(false)
+      }
+    }
+    /** Opens the menu of a mission row, then asks Timon whether the mission is pinned. */
+    const openMenu = (item, at) => {
+      setMenu({ item, x: at.x, y: at.y })
+      setPinned(null)
+      fetch('/api/ui/missions?limit=1&pinned=1', { cache: 'no-store' })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((body) => {
+          const rows = [...(Array.isArray(body?.missions) ? body.missions : []), ...(Array.isArray(body?.pinned_missions) ? body.pinned_missions : [])]
+          setPinned(rows.some((m) => m?.id === item.id && (m.pinned === true || m.pinned_at != null)))
+        })
+        .catch(() => setPinned(false))
+    }
+    const closeMenu = () => setMenu(null)
+    /** Timon's own route, as its Missions list calls it; resolves the response (or null). */
+    const timon = (path, method = 'POST', body = {}) =>
+      fetch(path, { method, headers: JSON_HEADERS, body: method === 'GET' ? undefined : JSON.stringify(body) }).catch(() => null)
+    /** One gesture of the menu. Timon checks the rights; a refusal is said in the notice line. */
+    const act = async (kind, opts = {}) => {
+      const item = menu?.item
+      if (!item) return
+      if (kind !== 'rename') closeMenu()
+      setNotice('')
+      const fail = (key) => setNotice(t(key))
+      if (kind === 'open') {
+        if (opts.edge && openInIsland?.(chatIsland(item.agent, item.id), { edge: opts.edge })) return
+        ctx.navigate(targetPath('missions', item))
+      } else if (kind === 'copy') {
+        await navigator.clipboard?.writeText(opts.text).then(() => setNotice(t('menu.copied', { text: opts.text })), () => fail('menu.copyFailed'))
+      } else if (kind === 'rename') {
+        closeMenu()
+        const title = String(opts.title ?? '').replace(/\s+/g, ' ').trim() || null
+        const res = await timon(missionRoute(item.id, '/title'), 'POST', { title })
+        if (!res?.ok) return fail('menu.renameFailed')
+        setItems((cur) => cur.map((x) => (x.id === item.id ? { ...x, title: title ?? x.title } : x)))
+      } else if (kind === 'fork') {
+        setNotice(t('menu.forking', { title: item.title || t('list.untitled') }))
+        const res = await timon(missionRoute(item.id, '/fork'))
+        const body = res?.ok ? await res.json().catch(() => null) : null
+        const id = typeof body?.missionId === 'string' ? body.missionId : null
+        if (!id) return fail('menu.forkFailed')
+        setNotice(t('menu.forked'))
+        setTick((n) => n + 1)
+        if (!openInIsland?.(chatIsland(item.agent, id), { edge: 'right' })) ctx.navigate(targetPath('missions', { id }))
+      } else if (kind === 'pin') {
+        const res = await timon(missionRoute(item.id, opts.on ? '/pin' : '/unpin'))
+        if (!res?.ok) return fail(opts.on ? 'menu.pinFailed' : 'menu.unpinFailed')
+        setNotice(t(opts.on ? 'menu.pinned' : 'menu.unpinned'))
+      } else if (kind === 'archive') {
+        // One archive for the person: this widget's and Timon's Missions list's.
+        const [mine, theirs] = await Promise.all([
+          call(`missions/${encodeURIComponent(item.id)}/archive`, { method: opts.on ? 'POST' : 'DELETE' }).then(() => true, () => false),
+          timon(missionRoute(item.id, opts.on ? '/archive' : '/unarchive')),
+        ])
+        if (!mine) return fail(opts.on ? 'menu.archiveFailed' : 'menu.restoreFailed')
+        if (!theirs?.ok) setNotice(t('menu.timonArchiveFailed'))
+        setTick((n) => n + 1)
+      } else if (kind === 'delete') {
+        const title = item.title || t('list.untitled')
+        if (!(await confirmWith({ title: t('menu.deleteTitle', { title }), description: t('menu.deleteBody'), confirmLabel: t('menu.delete'), destructive: true }))) return
+        const res = await timon(missionRoute(item.id, '/purge'))
+        if (!res?.ok) return fail(res?.status === 409 ? 'menu.deleteRunning' : res?.status === 403 ? 'menu.deleteForbidden' : 'menu.deleteFailed')
+        setItems((cur) => cur.filter((x) => x.id !== item.id))
+        setNotice(t('menu.deleted'))
+      } else if (kind === 'stop') {
+        if (!(await confirmWith({ title: t('menu.stopTitle'), description: t('menu.stopBody'), confirmLabel: t('menu.stop'), destructive: true }))) return
+        const res = await timon(missionRoute(item.id), 'DELETE')
+        if (!res?.ok) return fail('menu.stopFailed')
+        setTick((n) => n + 1)
       }
     }
     const archiveTo = bulkArchiveTo(pickedItems)
@@ -1646,12 +1847,20 @@ export function apply(ctx) {
                             count,
                             expanded: expanded.includes(item.id),
                             onExpand: (id) => setExpanded((cur) => toggleId(cur, id)),
+                            onMenu: tab === 'missions' ? openMenu : undefined,
                           }),
                         ),
                       )
                     : h('div', { style: S.note }, filtering ? t('list.empty') : t('list.emptyAll')),
                   truncated ? h('div', { style: S.note }, t('list.truncated')) : null,
                 ),
+          // Invisible point where the right click happened: the menu opens from it.
+          h('span', { ref: menuAnchor, 'aria-hidden': true, style: { position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1, pointerEvents: 'none' } }),
+          h(
+            AnchoredPopover,
+            { open: !!menu?.item, onClose: closeMenu, anchorRef: menuAnchor, placement: 'below', label: t('menu.title'), width: 236, maxHeight: 420 },
+            menu?.item ? h(MissionMenu, { key: menu.item.id, item: menu.item, pinned, act, onClose: closeMenu }) : null,
+          ),
           h(TagPanel, {
             open: bulkTags && picks.ids.length > 0,
             onClose: () => setBulkTags(false),

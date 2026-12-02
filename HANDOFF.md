@@ -549,6 +549,16 @@ la raison « à relancer sur Opus », sans bricoler.
     pour les tags et une pour les agents (`FilterMenu`, lignes dans l'`AnchoredPopover`, D19) ; les valeurs choisies
     restent visibles en pastilles (`FilterPill`), un clic retire la valeur. `TagBar`, `AgentFilter` et `useWidth`
     supprimés (`fitPills`/`pillWidth` restent dans `logic.js`, testés, plus utilisés). Test dans `widget-layout`.
+  - 2026-12-02 · Menu clic droit d'une mission (et touche menu / Maj+F10) : les entrées du menu de la liste Missions de
+    Timon (lues dans son bundle 0.1.13, aucun slot n'expose cette liste ni son menu) via ses propres routes
+    `/api/ui/missions/:id/{title,fork,pin,unpin,archive,unarchive,purge}` et `DELETE /api/ui/missions/:id` (arrêt),
+    appelées par `fetch` avec la session de la personne (même origine) ; état épinglé lu par
+    `GET /api/ui/missions?limit=1&pinned=1` ; îlot = `openInIsland({ type: '@timon/missions:chat', … })`.
+    **Décision** : « Archiver » du menu archive dans le widget ET dans Timon (une seule notion d'archive pour la
+    personne) ; le bouton groupé et le bouton du chat gardent l'archive du widget seule. `session_id` ajouté à
+    `GET /missions`. Pas de « popup » (le bord `float` n'est pas offert aux plugins). Test `test/mission-menu.test.mjs`.
+    **Non vérifié en vrai** : ces routes `/api/ui/*` ne sont pas une API de plugin documentée ; si une version de
+    Timon les change, l'entrée échoue avec son message.
 
 ## Journal des décisions
 

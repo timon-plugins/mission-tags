@@ -39,6 +39,13 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
   Kanban task an orchestrator created) is folded under the conversation that launched it. That
   row shows a count and an arrow that unfold or fold its missions. A mission whose parent is not
   listed (filtered out, or too old) shows as a row of its own.
+- **Right-click menu** (Missions tab; also the keyboard's menu key or Shift+F10 on a row): the same
+  actions as Timon's own Missions list, through the same routes and your own rights. **Open** here, in an
+  island on the right or on the left; **Rename** in place (Enter saves, Escape cancels); **Fork** (the copy
+  opens on the right); **Copy ID** and **Copy CLI session ID**; **Pin** / **Unpin** in Timon's list;
+  **Archive** / **Restore** (in this widget and in Timon's list at once); **Delete** for good after a
+  confirmation (not while it runs, owner only); **Stop** a running mission after a confirmation. A refusal
+  is said in the line above the list.
 - **Bulk actions**: hover or focus a row and a small box appears at its left; tick it to start a
   selection, Shift+click another box to pick the whole range, or tick the box next to the count to
   pick every row listed. While rows are picked, a compact bar replaces the tabs and search line:
@@ -135,7 +142,7 @@ Mounted by Timon under `/api/plugins/mission-tags/`, for a signed-in account onl
 | `POST /tags/:id/merge` | `{ intoId }` | Moves every assignment of `:id` to `intoId`, rewrites views and exclusions, leaves `:id`'s name as an alias, deletes `:id`. `{ tag }` (the target, counts updated); `400` if `intoId` = `:id`; `404` if either tag is not yours |
 | `GET /export` | | `{ format: "mission-tags/v1", exportedAt, tags, aliases, missionTags: [{ mission_id, tag, source }], taskTags, archives, exclusions, views, rules }`, tags named, never by id |
 | `POST /import` | `{ data: <export>, mode: "merge" }` | Merges an export in, never deletes. `{ created, merged, assigned, skipped }`; `400` on an unknown format or version, or a malformed entry (nothing written) |
-| `GET /missions` | `?tags=id1,id2&match=all\|any&q=text&archived=hide\|show\|only&agents=a,b&view=id&limit=n` | `{ missions: [{ id, title, agent, parent_id, status, started_at, ended_at, archived, archived_at, tags }], agents, filter, window }` |
+| `GET /missions` | `?tags=id1,id2&match=all\|any&q=text&archived=hide\|show\|only&agents=a,b&view=id&limit=n` | `{ missions: [{ id, title, agent, parent_id, session_id, status, started_at, ended_at, archived, archived_at, tags }], agents, filter, window }` |
 | `GET /missions/:id` | | `{ mission_id, archived, archived_at, tags }` |
 | `PUT /missions/:id/tags` | `{ tagIds: [...] }` | Replaces the whole set. An automatic tag you leave out is removed and never put back; one you keep becomes yours. `{ mission_id, tags }` |
 | `POST /missions/:id/archive`, `DELETE /missions/:id/archive` | | `{ mission_id, archived, archived_at }` |
