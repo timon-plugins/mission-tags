@@ -166,8 +166,8 @@ for (const rel of ['lib/client.js', 'src/client.js']) {
       for (const label of ['bulk.bar', 'bulk.tag', 'bulk.clear', 'bulk.selectAll', 'bulk.selectRow', 'bulk.tagTitle']) {
         assert.ok(widget.labels.has(label), `widget renders ${label}`)
       }
-      // The search field gives way to the bar; the tabs stay in the header (2026-12-02).
-      assert.ok(widget.labels.has('tabs.label'))
+      // The tabs and the search field give way to the bar.
+      assert.ok(!widget.labels.has('tabs.label'))
       assert.ok(!widget.labels.has('filter.search'))
       dispose()
     } finally {

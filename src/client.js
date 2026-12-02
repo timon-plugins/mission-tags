@@ -31,7 +31,7 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows, matchOptions, filterSummary } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -83,6 +83,7 @@ const OPEN_HERE_ICON = icon(14, path('M15 3h6v6'), path('M10 14 21 3'), path('M1
 const PANEL_RIGHT_ICON = icon(14, h('rect', { key: 'r', x: 3, y: 3, width: 18, height: 18, rx: 2 }), path('M15 3v18'))
 const PANEL_LEFT_ICON = icon(14, h('rect', { key: 'r', x: 3, y: 3, width: 18, height: 18, rx: 2 }), path('M9 3v18'))
 const FILTER_ICON = icon(14, path('M22 3H2l8 9.46V19l4 2v-8.54L22 3z'))
+const CHEVRON_UP = icon(12, path('m18 15-6-6-6 6'))
 const CHEVRON_RIGHT = icon(12, path('m9 18 6-6-6-6'))
 const BOX_CHECK = icon(10, path('M20 6 9 17l-5-5'))
 const BOX_DASH = icon(10, path('M6 12h12'))
@@ -117,7 +118,7 @@ function injectStyles() {
 // ---------------------------------------------------------------- small pieces
 
 const S = {
-  root: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, padding: '2px 8px 8px' },
+  root: { display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0, padding: '0 10px 10px' },
   line: { display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 },
   wrap: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, minWidth: 0 },
   note: { fontSize: 11, lineHeight: '16px', color: MUTED },
@@ -126,6 +127,32 @@ const S = {
   iconButton: { width: 24, height: 24, padding: 0, flex: 'none' },
   field: { height: 26, fontSize: 12, padding: '0 8px' },
   popover: { display: 'flex', flexDirection: 'column', gap: 6, padding: 8 },
+  sticky: { position: 'sticky', top: 0, zIndex: 2, display: 'flex', flexDirection: 'column', gap: 6, margin: '0 -10px', padding: '8px 10px 6px', background: 'hsl(var(--card))', borderBottom: HAIRLINE },
+}
+
+/**
+ * A display preference of this widget, kept in the browser (a person's layout, not data):
+ * `[value, set]` like useState. Without storage it lives for the page only.
+ */
+function usePref(name, initial) {
+  const key = `mission-tags:${name}`
+  const [value, setValue] = React.useState(() => {
+    try {
+      const raw = globalThis.localStorage?.getItem(key)
+      return raw === null || raw === undefined ? initial : JSON.parse(raw)
+    } catch {
+      return initial
+    }
+  })
+  const set = (next) =>
+    setValue((cur) => {
+      const v = typeof next === 'function' ? next(cur) : next
+      try {
+        globalThis.localStorage?.setItem(key, JSON.stringify(v))
+      } catch {}
+      return v
+    })
+  return [value, set]
 }
 
 /** Icon-only button; the tooltip shows the same text as its accessible name. */
@@ -431,8 +458,14 @@ function SearchBox({ value, onChange }) {
  */
 function FilterMenu({ label, title, options, selected, onToggle, onClear, empty, children }) {
   const [open, setOpen] = React.useState(false)
+  const [query, setQuery] = React.useState('')
   const ref = React.useRef(null)
   const count = selected.length
+  const shown = matchOptions(options, query)
+  const toggleOpen = () => {
+    setQuery('')
+    setOpen((v) => !v)
+  }
   return h(
     React.Fragment,
     null,
@@ -446,7 +479,7 @@ function FilterMenu({ label, title, options, selected, onToggle, onClear, empty,
         'aria-expanded': open,
         'aria-label': count ? t('filter.menuActive', { name: title, count }) : title,
         title,
-        onClick: () => setOpen((v) => !v),
+        onClick: toggleOpen,
         style: {
           ...S.plain,
           ...S.line,
@@ -472,8 +505,28 @@ function FilterMenu({ label, title, options, selected, onToggle, onClear, empty,
       h(
         'div',
         { style: { ...S.popover, gap: 0, padding: 4 } },
-        options.length
-          ? options.map((opt) =>
+        // Search by name, focused as the list opens; Enter ticks the first match.
+        h(Input, {
+          autoFocus: true,
+          value: query,
+          placeholder: t('filter.find'),
+          'aria-label': t('filter.findIn', { name: title }),
+          onChange: (e) => setQuery(e.target.value),
+          onKeyDown: (e) => {
+            if (e.key === 'Enter' && shown.length) {
+              e.preventDefault()
+              onToggle(shown[0].id)
+            } else if (e.key === 'Escape' && query) {
+              // Escape empties the field first, then closes the list.
+              e.preventDefault()
+              e.stopPropagation()
+              setQuery('')
+            }
+          },
+          style: { ...S.field, marginBottom: 4 },
+        }),
+        shown.length
+          ? shown.map((opt) =>
               h(
                 'button',
                 {
@@ -489,7 +542,7 @@ function FilterMenu({ label, title, options, selected, onToggle, onClear, empty,
                 h('span', { style: { width: 14, display: 'inline-flex', color: FG } }, selected.includes(opt.id) ? CHECK_ICON : null),
               ),
             )
-          : h('span', { style: { ...S.note, padding: '4px 6px' } }, empty),
+          : h('span', { style: { ...S.note, padding: '4px 6px' } }, options.length ? t('filter.noMatch') : empty),
         children,
         count
           ? h(
@@ -791,7 +844,7 @@ async function confirmDelete(name) {
  * Saved views as compact chips: "All", each view (its "…" menu shows on hover or focus),
  * then "+" which saves the current filters under a name typed in a small popover.
  */
-function Views({ views, current, onApply, onReset, call, onChange }) {
+function Views({ views, current, onApply, onReset, call, onChange, trailing }) {
   const [editor, setEditor] = React.useState(null) // { mode: 'create' } | { mode: 'rename', view }
   const [name, setName] = React.useState('')
   const [error, setError] = React.useState('')
@@ -889,7 +942,10 @@ function Views({ views, current, onApply, onReset, call, onChange }) {
     { style: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 } },
     h(
       'div',
-      { role: 'group', 'aria-label': t('views.title'), style: S.wrap },
+      { style: { ...S.line, alignItems: 'flex-start', gap: 6 } },
+      h(
+      'div',
+      { role: 'group', 'aria-label': t('views.title'), style: { ...S.wrap, flex: 1 } },
       h(
         'span',
         { style: chipStyle(allActive) },
@@ -967,6 +1023,8 @@ function Views({ views, current, onApply, onReset, call, onChange }) {
         },
         PLUS_ICON,
       ),
+      ),
+      trailing ? h('div', { style: { ...S.line, gap: 0, flex: 'none' } }, trailing) : null,
     ),
     error && !editor ? h('div', { role: 'alert', style: S.note }, error) : null,
     h(
@@ -1522,8 +1580,10 @@ export function apply(ctx) {
     const [agentFacet, setAgentFacet] = React.useState([])
     // Main chats whose launched missions are shown (collapsed by default).
     const [expanded, setExpanded] = React.useState([])
-    // The filter dropdowns stay folded until asked for; picked values show as pills anyway.
-    const [filtersOpen, setFiltersOpen] = React.useState(false)
+    // The tag and agent dropdowns show by default; the filter icon hides them (picked values stay as pills).
+    const [filtersOpen, setFiltersOpen] = usePref('filters', true)
+    // The whole search and filter block folds into a one-line summary.
+    const [collapsed, setCollapsed] = usePref('collapsed', false)
     // Right-click menu of a mission row: the row, where it opened, and its pin in Timon.
     const [menu, setMenu] = React.useState(null)
     const [pinned, setPinned] = React.useState(null)
@@ -1739,8 +1799,8 @@ export function apply(ctx) {
     const filterCount = pills.length
     const filtering = selected.length > 0 || q !== '' || text !== '' || (tab === 'missions' && agents.length > 0)
 
-    // One header line: the tabs where the title was, then archives, refresh and settings.
-    const actions = h(
+    // Next to the views: archives (missions), refresh, settings, then the island's handle.
+    const tools = h(
       React.Fragment,
       null,
       tab === 'missions'
@@ -1750,73 +1810,113 @@ export function apply(ctx) {
       h(IconButton, { label: t('widget.settings'), buttonRef: gear, expanded: settings, onClick: () => setSettings((v) => !v) }, GEAR_ICON),
       handle ?? poignee ?? null,
     )
+    const summary = filterSummary({
+      tab: t(`tabs.${tab}`),
+      q: text,
+      tags: selected.map((id) => tags.find((x) => x.id === id)?.name).filter(Boolean),
+      agents: tab === 'missions' ? agents : [],
+      archives: tab === 'missions' && archives ? t('filter.archivesShown') : null,
+      match: selected.length > 1 ? (match === 'any' ? t('filter.matchAny') : t('filter.matchAll')) : null,
+    })
+    const collapseButton = h(
+      IconButton,
+      { label: collapsed ? t('filter.expand') : t('filter.collapse'), expanded: !collapsed, onClick: () => setCollapsed((v) => !v) },
+      collapsed ? CHEVRON_DOWN : CHEVRON_UP,
+    )
+    const searchLine = picks.ids.length
+      ? h(SelectionBar, {
+          count: picks.ids.length,
+          tab,
+          busy: bulkBusy,
+          tagRef: bulkTagRef,
+          tagOpen: bulkTags,
+          onTag: () => setBulkTags((v) => !v),
+          archiveTo,
+          onArchive: () => runBulk({ ids: picks.ids, archive: archiveTo }),
+          onClear: clearPicks,
+        })
+      : collapsed
+        ? h(
+            'div',
+            { style: { ...S.line, gap: 4 } },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'mtg-hover',
+                'aria-label': t('filter.summaryLabel', { summary: summary.join(' · ') }),
+                title: summary.join(' · '),
+                onClick: () => setCollapsed(false),
+                style: { ...S.plain, ...S.ellipsis, ...S.note, flex: 1, height: 24, lineHeight: '24px', padding: '0 6px', borderRadius: 6 },
+              },
+              summary.join(' · '),
+            ),
+            collapseButton,
+          )
+        : h(
+            'div',
+            { style: { ...S.line, gap: 4 } },
+            h(Tabs, { tab, onChange: changeTab }),
+            h(SearchBox, { value: text, onChange: setText }),
+            h(
+              IconButton,
+              { label: filtersOpen ? t('filter.hide') : t('filter.show'), expanded: filtersOpen, pressed: filtersOpen, onClick: () => setFiltersOpen((v) => !v) },
+              FILTER_ICON,
+            ),
+            collapseButton,
+          )
 
     return h(
       TooltipProvider,
       { delayDuration: 300 },
       h(
         Tile,
-        { title: h(Tabs, { tab, onChange: changeTab }), actions, className, 'aria-label': t('widget.title') },
+        // No body padding (the class Timon's own frame uses): the sticky top must reach the edge.
+        { className, bodyClassName: 'p-0', 'aria-label': t('widget.title') },
         h(
           'div',
           { ref: rootRef, className: picks.ids.length ? 'mtg-selecting' : undefined, style: S.root, onKeyDown: onRootKey },
-          h(Views, { views, current: currentFilter, onApply: applyView, onReset: () => applyFilter(NO_FILTER), call, onChange: setViews }),
-          picks.ids.length
-            ? h(SelectionBar, {
-                count: picks.ids.length,
-                tab,
-                busy: bulkBusy,
-                tagRef: bulkTagRef,
-                tagOpen: bulkTags,
-                onTag: () => setBulkTags((v) => !v),
-                archiveTo,
-                onArchive: () => runBulk({ ids: picks.ids, archive: archiveTo }),
-                onClear: clearPicks,
-              })
-            : h(
-                'div',
-                { style: { ...S.line, gap: 4 } },
-                h(SearchBox, { value: text, onChange: setText }),
-                h(
-                  IconButton,
-                  { label: filtersOpen ? t('filter.hide') : t('filter.show'), expanded: filtersOpen, pressed: filtersOpen || filterCount > 0, onClick: () => setFiltersOpen((v) => !v) },
-                  FILTER_ICON,
-                ),
-              ),
-          filtersOpen
-            ? h(
-                'div',
-                { role: 'group', 'aria-label': t('filter.title'), style: { ...S.wrap, gap: 6 } },
-                h(FilterMenu, {
-                  label: t('filter.tagsShort'),
-                  title: t('filter.tags'),
-                  options: bar.map((x) => ({ id: x.id, name: x.name, color: x.color })),
-                  selected,
-                  onToggle: (id) => setSelected((cur) => toggleId(cur, id)),
-                  onClear: () => setSelected([]),
-                  empty: t('filter.noTags'),
-                }),
-                tab === 'missions'
-                  ? h(FilterMenu, {
-                      label: t('filter.agents'),
-                      title: t('filter.agentsLabel'),
-                      options: agentOptions(agentFacet, agents).map((name) => ({ id: name, name })),
-                      selected: agents,
-                      onToggle: (name) => setAgents((cur) => toggleId(cur, name)),
-                      onClear: () => setAgents([]),
-                      empty: t('filter.noAgents'),
-                    })
-                  : null,
-              )
-            : null,
-          pills.length || selected.length > 1
-            ? h(
-                'div',
-                { role: 'group', 'aria-label': t('filter.active'), style: { ...S.wrap, gap: 4 } },
-                ...pills.map((p) => h(FilterPill, { key: p.key, name: p.name, color: p.color, onRemove: p.remove })),
-                selected.length > 1 ? h(MatchToggle, { key: 'match', match, onMatch: setMatch }) : null,
-              )
-            : null,
+          // Views, tools, search and filters stay on top while the list scrolls.
+          h(
+            'div',
+            { style: S.sticky },
+            h(Views, { views, current: currentFilter, onApply: applyView, onReset: () => applyFilter(NO_FILTER), call, onChange: setViews, trailing: tools }),
+            searchLine,
+            !collapsed && !picks.ids.length && filtersOpen
+              ? h(
+                  'div',
+                  { role: 'group', 'aria-label': t('filter.title'), style: { ...S.wrap, gap: 6 } },
+                  h(FilterMenu, {
+                    label: t('filter.tagsShort'),
+                    title: t('filter.tags'),
+                    options: bar.map((x) => ({ id: x.id, name: x.name, color: x.color })),
+                    selected,
+                    onToggle: (id) => setSelected((cur) => toggleId(cur, id)),
+                    onClear: () => setSelected([]),
+                    empty: t('filter.noTags'),
+                  }),
+                  tab === 'missions'
+                    ? h(FilterMenu, {
+                        label: t('filter.agents'),
+                        title: t('filter.agentsLabel'),
+                        options: agentOptions(agentFacet, agents).map((name) => ({ id: name, name })),
+                        selected: agents,
+                        onToggle: (name) => setAgents((cur) => toggleId(cur, name)),
+                        onClear: () => setAgents([]),
+                        empty: t('filter.noAgents'),
+                      })
+                    : null,
+                )
+              : null,
+            !collapsed && (pills.length || selected.length > 1)
+              ? h(
+                  'div',
+                  { role: 'group', 'aria-label': t('filter.active'), style: { ...S.wrap, gap: 4 } },
+                  ...pills.map((p) => h(FilterPill, { key: p.key, name: p.name, color: p.color, onRemove: p.remove })),
+                  selected.length > 1 ? h(MatchToggle, { key: 'match', match, onMatch: setMatch }) : null,
+                )
+              : null,
+          ),
           status === 'error'
             ? h('div', { role: 'alert', style: S.note }, t('errors.unavailable'))
             : status === 'loading'

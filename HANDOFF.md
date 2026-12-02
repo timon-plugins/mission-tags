@@ -559,6 +559,12 @@ la raison « à relancer sur Opus », sans bricoler.
     `GET /missions`. Pas de « popup » (le bord `float` n'est pas offert aux plugins). Test `test/mission-menu.test.mjs`.
     **Non vérifié en vrai** : ces routes `/api/ui/*` ne sont pas une API de plugin documentée ; si une version de
     Timon les change, l'entrée échoue avec son message.
+  - 2026-12-02 · Disposition : plus de ligne d'en-tête du `Tile` (ni titre ni actions ; `bodyClassName: 'p-0'`) ;
+    Archives, Actualiser, Réglages (et la poignée de l'îlot) à droite de « Tout » « + » (`Views` prend `trailing`).
+    Vues + onglets + recherche + filtres dans un bloc collant (`S.sticky`), repliable par une flèche en une ligne de
+    résumé (`filterSummary`). Listes Tags et Agents visibles par défaut (l'entonnoir les masque) ; recherche par nom
+    en tête de chaque liste, focus à l'ouverture, Entrée coche le premier (`matchOptions`, sans casse ni accents).
+    État replié / filtres masqués gardé dans `localStorage` (`usePref`, clés `mission-tags:*`). Tests `widget-layout`.
 
 ## Journal des décisions
 

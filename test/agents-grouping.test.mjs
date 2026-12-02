@@ -176,10 +176,7 @@ for (const rel of ['src/client.js', 'lib/client.js']) {
     }
     try {
       const chip = () => find(rt.tree, (x) => x.type === 'button' && x.props['aria-haspopup'] === 'dialog' && x.props.title === 'filter.agentsLabel')[0]
-      assert.equal(chip(), undefined, 'the filters are folded at first')
-      byLabel(rt.tree, 'filter.show')[0].props.onClick()
-      rt.rerender()
-      assert.ok(chip(), 'the agent dropdown sits in the missions tab')
+      assert.ok(chip(), 'the agent dropdown shows by default in the missions tab')
       chip().props.onClick()
       rt.rerender()
       const popover = () => find(rt.tree, (x) => x.type === 'AnchoredPopover' && x.props.label === 'filter.agentsLabel')[0]

@@ -338,3 +338,32 @@ export function keepListed(selection, items) {
   if (ids === selection.ids) return selection
   return { ids, anchor: ids.includes(selection.anchor) ? selection.anchor : null }
 }
+
+// ---- filter dropdowns and the folded summary (2026-12-02) ---------------------
+
+/** Lower case without accents, to compare names the way a person types them. */
+const fold = (v) => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase()
+
+/** Options whose name holds every word typed (any case, any accent), in their order. */
+export function matchOptions(options, query) {
+  const words = fold(query).split(/\s+/).filter(Boolean)
+  if (!words.length) return options
+  return options.filter((o) => {
+    const name = fold(o.name)
+    return words.every((w) => name.includes(w))
+  })
+}
+
+/**
+ * The one-line summary of the folded search block: the tab, then what narrows the list
+ * (the search in quotes, tags with all / any, agents, archives shown). Labels come translated.
+ */
+export function filterSummary({ tab, q = '', tags = [], agents = [], archives = null, match = null } = {}) {
+  const out = [tab]
+  const text = String(q).trim()
+  if (text) out.push(`“${text}”`)
+  if (tags.length) out.push(match ? `${tags.join(', ')} (${match})` : tags.join(', '))
+  if (agents.length) out.push(agents.join(', '))
+  if (archives) out.push(archives)
+  return out.filter(Boolean)
+}

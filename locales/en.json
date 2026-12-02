@@ -35,7 +35,14 @@
     "menuActive": "{name}, {count} selected",
     "clear": "Clear this filter",
     "remove": "Remove the filter {name}",
-    "active": "Active filters"
+    "active": "Active filters",
+    "find": "Find…",
+    "findIn": "Find in {name}",
+    "noMatch": "No match.",
+    "expand": "Show the search and filters",
+    "collapse": "Fold the search and filters",
+    "summaryLabel": "Filters: {summary}. Show them",
+    "archivesShown": "archives shown"
   },
   "list": {
     "count": "{count, plural, =0 {Nothing to show} one {# item} other {# items}}",

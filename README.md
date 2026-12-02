@@ -23,18 +23,22 @@ agent or later event puts it back on that mission or task. Ticking it again lift
 Add **Mission tags** to the cockpit (or a chat column, 240 px and up). It lists missions and, in a
 second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon's own controls:
 
-- **Header**: the **Missions / Tasks** tabs, then the archive icon (Missions tab only: shows or hides
-  archived missions), refresh and settings (gear) icons, with tooltips.
 - **Views**: compact chips, **All** (no filter) then your saved views; the small **+** saves the
-  current filters under a name (Enter). Each view's **…** menu (shown on hover or focus) updates it with
+  current filters under a name (Enter). Right of them: the archive icon (Missions tab only: shows or hides
+  archived missions), refresh and settings (gear). Each view's **…** menu (shown on hover or focus) updates it with
   the current filters, renames it, moves it left or right, or deletes it (with a confirmation).
-- A compact search field (title, agent and tag names, and for missions what was
-  said in the conversation, older ones included, with the matching passage in grey; Escape clears it).
-- **Filters**: folded by default behind the filter icon next to the search. Unfolded, a **Tags** dropdown and,
-  in the Missions tab, an **Agents** dropdown each list what you can tick, several at once (the agents are
-  those the other filters keep). They combine with the search and the archives, and a saved view keeps
-  them. What you picked stays on screen as pills, folded or not; a click on a pill removes it. With two
-  tags or more, a small **all / any** switch sits next to the pills.
+- **Search and filters**, under the views: the **Missions / Tasks** tabs, a compact search field (title,
+  agent and tag names, and for missions what was said in the conversation, older ones included, with the
+  matching passage in grey; Escape clears it), the filter icon and an arrow. Views, search and filters stay
+  on top while the list scrolls. The arrow folds them into one line that sums up the tab, the search, the
+  tags, the agents and the archives shown; a click on that line unfolds it.
+- **Filters**: a **Tags** dropdown and, in the Missions tab, an **Agents** dropdown, shown by default (the
+  filter icon hides them). Each opens on a search by name, already focused (any case, any accent; Enter
+  ticks the first match, Escape empties the field), above the list to tick, several at once (the agents
+  are those the other filters keep). They combine with the search and the archives, and a saved view keeps
+  them. What you picked stays on screen as pills; a click on a pill removes it. With two tags or more, a
+  small **all / any** switch sits next to the pills. The widget remembers in the browser whether the
+  dropdowns and the block are shown.
 - **Grouped by main chat** (Missions tab): a mission launched from another one (a delegation, or a
   Kanban task an orchestrator created) is folded under the conversation that launched it. That
   row shows a count and an arrow that unfold or fold its missions. A mission whose parent is not

@@ -35,7 +35,14 @@
     "menuActive": "{name}, {count} sélectionnés",
     "clear": "Effacer ce filtre",
     "remove": "Retirer le filtre {name}",
-    "active": "Filtres actifs"
+    "active": "Filtres actifs",
+    "find": "Chercher…",
+    "findIn": "Chercher dans {name}",
+    "noMatch": "Aucun résultat.",
+    "expand": "Afficher la recherche et les filtres",
+    "collapse": "Replier la recherche et les filtres",
+    "summaryLabel": "Filtres : {summary}. Les afficher",
+    "archivesShown": "archives affichées"
   },
   "list": {
     "count": "{count, plural, =0 {Rien à afficher} one {# élément} other {# éléments}}",
