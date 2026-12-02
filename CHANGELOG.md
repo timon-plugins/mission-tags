@@ -38,6 +38,10 @@ Notable changes to the mission-tags plugin. The format follows
   The selection bar and the chat's button still archive in the widget only.
 - The widget remembers in the browser whether the filter dropdowns and the search block are shown.
 
+### Fixed
+- Opening a mission from the widget while on a chat no longer reloads the page: only the
+  conversation changes, the islands and the widget (scroll, filters) stay as they are.
+
 ### Security
 
 - New permission **`missions:transcript`**, used only by the search inside conversations. Nothing

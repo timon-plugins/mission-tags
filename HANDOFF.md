@@ -574,6 +574,10 @@ la raison « à relancer sur Opus », sans bricoler.
     librarian/research, agents temporaires exclus, un seul agent → ouverture directe, page `/chat?agent=…&fresh=1`).
     Agents lus par `GET /api/ui/agents` (session de la personne). Différence : le widget n'a pas d'agent courant, la
     liste couvre donc tous les projets, groupés. `newMissionChoices` / `newMissionPath` ; test `new-mission`.
+  - 2026-12-02 · Ouvrir une mission ne recharge plus la page : `openHref` reprend `chatNavigationMode` de Timon
+    (`app/src/lib/chat-navigation.ts`) — de `/chat` à `/chat`, `history.pushState` (seule la conversation change,
+    îlots et widget restent montés) ; même adresse, rien ; sinon `ctx.navigate`. `targetPath` porte `agent=` (sans
+    lui, `ChatRoute` n'affiche qu'une ligne « Chargement » le temps de résoudre l'agent : rechargement gardé dans ce cas).
 
 ## Journal des décisions
 

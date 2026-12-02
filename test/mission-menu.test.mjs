@@ -81,7 +81,7 @@ for (const rel of ['src/client.js', 'lib/client.js']) {
       await rightClick(w, 'Done chat')
       byLabel(menuOf(w.rt.tree), 'menu.openHere')[0].props.onClick()
       await w.settle()
-      assert.equal(w.requests.at(-1).path, '/chat?mission=m-done')
+      assert.equal(w.requests.at(-1).path, '/chat?agent=acme.coder&mission=m-done')
 
       // Rename in place: Enter saves through Timon, the row takes the new title.
       await rightClick(w, 'Done chat')

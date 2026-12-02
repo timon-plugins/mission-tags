@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from '../scripts/build.mjs'
-import { buildListPath, toggleId, pruneIds, readableOn, targetPath, sortTags } from '../src/logic.js'
+import { buildListPath, toggleId, pruneIds, readableOn, targetPath, chatNavigationMode, sortTags } from '../src/logic.js'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const read = (p) => readFileSync(join(root, p), 'utf8')
@@ -85,6 +85,29 @@ test('targetPath opens the mission, the task\'s mission, or the board', () => {
   assert.equal(targetPath('missions', { id: 'm 1' }), '/chat?mission=m%201')
   assert.equal(targetPath('tasks', { id: 't', mission_id: 'm1' }), '/chat?mission=m1')
   assert.equal(targetPath('tasks', { id: 't', mission_id: null }), '/kanban')
+})
+
+// 2026-12-02: clicking a mission in the widget reloaded the whole page. The address now
+// names the agent, so Timon's chat page can switch the conversation in place.
+test('targetPath names the agent when the row knows it', () => {
+  assert.equal(targetPath('missions', { id: 'm1', agent: 'lab coder' }), '/chat?agent=lab%20coder&mission=m1')
+  assert.equal(targetPath('tasks', { id: 't', mission_id: 'm1', agent: 'a' }), '/chat?agent=a&mission=m1')
+  assert.equal(targetPath('tasks', { id: 't', mission_id: null, agent: 'a' }), '/kanban')
+  assert.equal(targetPath('missions', { id: 'm1', agent: null }), '/chat?mission=m1')
+})
+
+// 2026-12-02: same bug; a chat-to-chat move is a pushState, not a page load.
+test('chatNavigationMode follows Timon: none, history from chat to chat, reload otherwise', () => {
+  const here = 'http://localhost:3010/chat?agent=a&mission=m1'
+  assert.equal(chatNavigationMode('/chat?agent=a&mission=m1', here), 'none')
+  assert.equal(chatNavigationMode('/chat?agent=b&mission=m2', here), 'history')
+  assert.equal(chatNavigationMode('/chat?agent=b&fresh=1', here), 'history')
+  // Without an agent Timon's chat page shows a bare loading line: a full navigation instead.
+  assert.equal(chatNavigationMode('/chat?mission=m2', here), 'reload')
+  assert.equal(chatNavigationMode('/chat?agent=b&mission=m2', 'http://localhost:3010/kanban'), 'reload')
+  assert.equal(chatNavigationMode('/kanban', here), 'reload')
+  assert.equal(chatNavigationMode('http://other:1/chat?agent=b', here), 'reload')
+  assert.equal(chatNavigationMode('/chat?agent=b', 'not a url'), 'reload')
 })
 
 test('sortTags: most used first for the tab, then by name', () => {

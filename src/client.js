@@ -31,7 +31,7 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows, matchOptions, filterSummary, newMissionChoices, newMissionPath } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, chatNavigationMode, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows, matchOptions, filterSummary, newMissionChoices, newMissionPath } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -1683,6 +1683,24 @@ export function apply(ctx) {
     return res.status === 204 ? null : res.json()
   }
 
+  /**
+   * Opens a Timon address the way Timon's own Missions list does: from a chat to another
+   * chat, a `pushState` (Next follows it, only the conversation is re-keyed, the islands
+   * and this widget stay mounted); the same address, nothing; anything else, `ctx.navigate`.
+   */
+  function openHref(href) {
+    const win = globalThis.window
+    const here = win?.location?.href
+    const mode = here && win.history ? chatNavigationMode(href, here) : 'reload'
+    if (mode === 'none') return
+    if (mode === 'history') {
+      const to = new URL(href, here)
+      win.history.pushState(null, '', `${to.pathname}${to.search}${to.hash}`)
+      return
+    }
+    ctx.navigate(href)
+  }
+
   // `handle` from API 17, `poignee` before: the island's drag handle and menu.
   function MissionTagsWidget({ className, handle, poignee }) {
     const [tab, setTab] = React.useState('missions')
@@ -1836,7 +1854,7 @@ export function apply(ctx) {
         setTagging(item.id)
       } else if (kind === 'open') {
         if (opts.edge && openInIsland?.(chatIsland(item.agent, item.id), { edge: opts.edge })) return
-        ctx.navigate(targetPath('missions', item))
+        openHref(targetPath('missions', item))
       } else if (kind === 'copy') {
         await navigator.clipboard?.writeText(opts.text).then(() => setNotice(t('menu.copied', { text: opts.text })), () => fail('menu.copyFailed'))
       } else if (kind === 'rename') {
@@ -1853,7 +1871,7 @@ export function apply(ctx) {
         if (!id) return fail('menu.forkFailed')
         setNotice(t('menu.forked'))
         setTick((n) => n + 1)
-        if (!openInIsland?.(chatIsland(item.agent, id), { edge: 'right' })) ctx.navigate(targetPath('missions', { id }))
+        if (!openInIsland?.(chatIsland(item.agent, id), { edge: 'right' })) openHref(targetPath('missions', { id, agent: item.agent }))
       } else if (kind === 'pin') {
         const res = await timon(missionRoute(item.id, opts.on ? '/pin' : '/unpin'))
         if (!res?.ok) return fail(opts.on ? 'menu.pinFailed' : 'menu.unpinFailed')
@@ -1914,7 +1932,7 @@ export function apply(ctx) {
       setTab('missions')
     }
     const currentFilter = viewFilterOf({ tags: selected, match, q: text, archives, agents })
-    const open = (item) => ctx.navigate(targetPath(tab, item))
+    const open = (item) => openHref(targetPath(tab, item))
     const bar = sortTags(tags, tab).filter((x) => ((tab === 'tasks' ? x.task_count : x.mission_count) ?? 0) > 0 || selected.includes(x.id))
     // Picked values, always on screen: tags first, then agents (missions only).
     const pills = [
@@ -2005,7 +2023,7 @@ export function apply(ctx) {
           h(
             'div',
             { style: S.sticky },
-            h(Views, { views, current: currentFilter, onApply: applyView, onReset: () => applyFilter(NO_FILTER), call, onChange: setViews, trailing: tools, after: h(NewMission, { onStart: (agent) => ctx.navigate(newMissionPath(agent)) }) }),
+            h(Views, { views, current: currentFilter, onApply: applyView, onReset: () => applyFilter(NO_FILTER), call, onChange: setViews, trailing: tools, after: h(NewMission, { onStart: (agent) => openHref(newMissionPath(agent)) }) }),
             searchLine,
             !collapsed && !picks.ids.length && filtersOpen
               ? h(

@@ -41,11 +41,36 @@ export function readableOn(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#111111' : '#ffffff'
 }
 
-/** Where a click on a row goes: the chat of a mission, or the task's mission, or the board. */
+/**
+ * Where a click on a row goes: the chat of a mission, or the task's mission, or the board.
+ * The agent rides along when known: Timon's chat page without one shows a bare "Loading"
+ * line while it looks the owner up, which would drop the islands for a moment.
+ */
 export function targetPath(tab, item) {
-  if (tab === 'missions') return `/chat?mission=${encodeURIComponent(item.id)}`
-  if (item.mission_id) return `/chat?mission=${encodeURIComponent(item.mission_id)}`
-  return '/kanban'
+  const id = tab === 'missions' ? item.id : item.mission_id
+  if (!id) return '/kanban'
+  const agent = typeof item.agent === 'string' && item.agent ? `agent=${encodeURIComponent(item.agent)}&` : ''
+  return `/chat?${agent}mission=${encodeURIComponent(id)}`
+}
+
+/**
+ * How `href` is reached from the page at `current` (Timon's `chatNavigationMode`):
+ * `none` when it is already on screen, `history` from a chat to another chat that names
+ * its agent (a `pushState` switches the conversation in place), `reload` otherwise.
+ */
+export function chatNavigationMode(href, current) {
+  let from
+  let to
+  try {
+    from = new URL(current)
+    to = new URL(href, from)
+  } catch {
+    return 'reload'
+  }
+  if (to.origin !== from.origin || to.pathname !== '/chat' || from.pathname !== '/chat') return 'reload'
+  const rel = (u) => `${u.pathname}${u.search}${u.hash}`
+  if (rel(to) === rel(from)) return 'none'
+  return to.searchParams.get('agent') ? 'history' : 'reload'
 }
 
 // ---- tag management and data (D17) --------------------------------------
