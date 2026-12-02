@@ -100,10 +100,10 @@ test('sortTags: most used first for the tab, then by name', () => {
 test('views: filter <-> widget state round trip, comparison, move, name check', async () => {
   const { viewFilterOf, stateOfView, sameFilter, moveId, validViewName } = await import('../src/logic.js')
   const f = viewFilterOf({ tags: ['a', 'b'], match: 'any', q: ' api ', archives: true })
-  assert.deepEqual(f, { tags: ['a', 'b'], match: 'any', q: 'api', archived: 'show' })
-  assert.deepEqual(stateOfView(f), { selected: ['a', 'b'], match: 'any', text: 'api', archives: true })
+  assert.deepEqual(f, { tags: ['a', 'b'], match: 'any', q: 'api', archived: 'show', agents: [] })
+  assert.deepEqual(stateOfView(f), { selected: ['a', 'b'], match: 'any', text: 'api', archives: true, agents: [] })
   assert.equal(stateOfView({ archived: 'only' }).archives, true)
-  assert.deepEqual(stateOfView(undefined), { selected: [], match: 'all', text: '', archives: false })
+  assert.deepEqual(stateOfView(undefined), { selected: [], match: 'all', text: '', archives: false, agents: [] })
   assert.ok(sameFilter(f, { tags: ['b', 'a'], match: 'any', q: 'api', archived: 'show' }))
   assert.ok(!sameFilter(f, { ...f, q: 'x' }))
   assert.deepEqual(moveId(['a', 'b', 'c'], 'c', -1), ['a', 'c', 'b'])

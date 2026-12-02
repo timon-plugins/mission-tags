@@ -6,7 +6,7 @@ test('creates, lists in order, edits and deletes a view', async () => {
   const { call } = setup()
   const a = await call(ALICE, 'post', '/views', { name: 'Backend', filter: { tags: ['t1'], q: 'api', extra: 'dropped' } })
   assert.equal(a.status, 201)
-  assert.deepEqual(a.body.view.filter, { tags: ['t1'], match: 'all', q: 'api', archived: 'hide' })
+  assert.deepEqual(a.body.view.filter, { tags: ['t1'], match: 'all', q: 'api', archived: 'hide', agents: [] })
   assert.equal(a.body.view.position, 0)
   const b = await call(ALICE, 'post', '/views', { name: 'Archives', filter: { archived: 'only' } })
   assert.equal(b.body.view.position, 1)
@@ -19,7 +19,7 @@ test('creates, lists in order, edits and deletes a view', async () => {
   assert.deepEqual((await call(ALICE, 'get', '/views')).body.views.map((v) => v.name), ['Archived', 'Backend'])
 
   const refiltered = await call(ALICE, 'patch', `/views/${a.body.view.id}`, { filter: { match: 'any' } })
-  assert.deepEqual(refiltered.body.view.filter, { tags: [], match: 'any', q: '', archived: 'hide' })
+  assert.deepEqual(refiltered.body.view.filter, { tags: [], match: 'any', q: '', archived: 'hide', agents: [] })
 
   assert.equal((await call(ALICE, 'delete', `/views/${a.body.view.id}`)).status, 204)
   assert.equal((await call(ALICE, 'delete', `/views/${a.body.view.id}`)).status, 404)

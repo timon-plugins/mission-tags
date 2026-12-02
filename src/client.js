@@ -30,7 +30,7 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport } from './logic.js'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, pillWidth, fitPills, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -71,6 +71,8 @@ const CHECK_ICON = icon(14, path('M20 6 9 17l-5-5'))
 const TAG_ICON = icon(16, path('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z'), h('circle', { key: 'c', cx: 7.5, cy: 7.5, r: 1.5 }))
 const SMALL_TAG_ICON = icon(14, path('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z'), h('circle', { key: 'c', cx: 7.5, cy: 7.5, r: 1.5 }))
 const DASH_ICON = icon(14, path('M5 12h14'))
+const CHEVRON_DOWN = icon(12, path('m6 9 6 6 6-6'))
+const CHEVRON_RIGHT = icon(12, path('m9 18 6-6-6-6'))
 const BOX_CHECK = icon(10, path('M20 6 9 17l-5-5'))
 const BOX_DASH = icon(10, path('M6 12h12'))
 const archiveIcon = (size) => icon(size, h('rect', { key: 'r', x: 2, y: 3, width: 20, height: 5, rx: 1 }), path('M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4'))
@@ -481,7 +483,7 @@ function TagBar({ tags, selected, onToggle, match, onMatch }) {
   )
 }
 
-function Row({ tab, item, onOpen, picked, onPick }) {
+function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded = false, onExpand }) {
   const title = item.title || t('list.untitled')
   const when = formatRelativeTime(tab === 'tasks' ? (item.updated_at ?? item.created_at) : item.started_at)
   const meta = [item.agent ?? t('list.noAgent'), when, item.status, item.archived ? t('list.archived') : null].filter(Boolean).join(' · ')
@@ -489,7 +491,18 @@ function Row({ tab, item, onOpen, picked, onPick }) {
   const others = (item.tags ?? []).slice(shown.length).map((x) => x.name).join(', ')
   return h(
     'li',
-    { className: 'mtg-row', style: { ...S.line, gap: 2, paddingLeft: 4, borderRadius: 6, background: picked ? 'hsl(var(--muted))' : undefined } },
+    {
+      className: 'mtg-row',
+      style: {
+        ...S.line,
+        gap: 2,
+        paddingLeft: 4,
+        borderRadius: 6,
+        background: picked ? 'hsl(var(--muted))' : undefined,
+        // A mission launched from another one sits under its main chat.
+        ...(depth ? { marginLeft: 14, borderTopLeftRadius: 0, borderBottomLeftRadius: 0, boxShadow: 'inset 1px 0 0 hsl(var(--border))' } : null),
+      },
+    },
     h(CheckBox, { checked: !!picked, label: t('bulk.selectRow', { title }), onClick: (e) => onPick(item, !!e?.shiftKey) }),
     h(
       'button',
@@ -507,6 +520,100 @@ function Row({ tab, item, onOpen, picked, onPick }) {
         h('span', { style: { ...S.ellipsis, ...S.note, flex: '0 1 auto' } }, meta),
         ...shown.map((tag) => h(Pill, { key: tag.id, tag, small: true })),
         rest ? h(More, { key: 'more', count: rest, label: t('list.moreTags', { names: others }), small: true }) : null,
+      ),
+    ),
+    count
+      ? h(
+          'button',
+          {
+            type: 'button',
+            className: 'mtg-hover',
+            'aria-expanded': !!expanded,
+            'aria-label': expanded ? t('group.hide', { count }) : t('group.show', { count }),
+            title: expanded ? t('group.hide', { count }) : t('group.show', { count }),
+            onClick: () => onExpand(item.id),
+            style: { ...S.plain, ...S.line, gap: 2, flex: 'none', height: 20, padding: '0 4px 0 6px', marginRight: 2, borderRadius: 999, fontSize: 11, color: expanded ? FG : MUTED, background: 'hsl(var(--muted))' },
+          },
+          h('span', null, String(count)),
+          expanded ? CHEVRON_DOWN : CHEVRON_RIGHT,
+        )
+      : null,
+  )
+}
+
+/**
+ * The agent filter, next to the tag bar (missions only): a chip naming the picked agents,
+ * which opens the list of agents to tick, several at once. Inline rows in the popover,
+ * never a menu (D19).
+ */
+function AgentFilter({ options, selected, onToggle, onClear }) {
+  const [open, setOpen] = React.useState(false)
+  const ref = React.useRef(null)
+  const active = selected.length > 0
+  const text = !active ? t('filter.agents') : selected.length === 1 ? selected[0] : t('filter.agentCount', { count: selected.length })
+  return h(
+    React.Fragment,
+    null,
+    h(
+      'button',
+      {
+        ref,
+        type: 'button',
+        className: 'mtg-hover',
+        'aria-haspopup': 'dialog',
+        'aria-expanded': open,
+        'aria-label': active ? t('filter.agentsActive', { names: selected.join(', ') }) : t('filter.agentsLabel'),
+        title: active ? selected.join(', ') : t('filter.agentsLabel'),
+        onClick: () => setOpen((v) => !v),
+        style: {
+          ...S.plain,
+          ...S.line,
+          gap: 2,
+          flex: 'none',
+          maxWidth: 140,
+          height: 18,
+          padding: '0 4px 0 7px',
+          borderRadius: 999,
+          fontSize: 11,
+          color: active ? FG : MUTED,
+          fontWeight: active ? 600 : 400,
+          background: active ? 'hsl(var(--muted))' : 'transparent',
+          boxShadow: active ? `inset 0 0 0 1px ${FG}` : 'inset 0 0 0 1px hsl(var(--border))',
+        },
+      },
+      h('span', { style: S.ellipsis }, text),
+      CHEVRON_DOWN,
+    ),
+    h(
+      AnchoredPopover,
+      { open, onClose: () => setOpen(false), anchorRef: ref, placement: 'below', label: t('filter.agentsLabel'), width: 220, maxHeight: 320 },
+      h(
+        'div',
+        { style: { ...S.popover, gap: 0, padding: 4 } },
+        options.length
+          ? options.map((name) =>
+              h(
+                'button',
+                {
+                  key: name,
+                  type: 'button',
+                  className: 'mtg-hover',
+                  'aria-pressed': selected.includes(name),
+                  onClick: () => onToggle(name),
+                  style: { ...S.plain, ...S.line, gap: 8, width: '100%', height: 26, padding: '0 6px', borderRadius: 4, fontSize: 12 },
+                },
+                h('span', { style: { ...S.ellipsis, flex: 1 }, title: name }, name),
+                h('span', { style: { width: 14, display: 'inline-flex', color: FG } }, selected.includes(name) ? CHECK_ICON : null),
+              ),
+            )
+          : h('span', { style: { ...S.note, padding: '4px 6px' } }, t('filter.noAgents')),
+        active
+          ? h(
+              'button',
+              { type: 'button', className: 'mtg-hover', onClick: onClear, style: { ...S.plain, ...S.note, width: '100%', height: 24, padding: '0 6px', borderRadius: 4 } },
+              t('filter.agentsClear'),
+            )
+          : null,
       ),
     ),
   )
@@ -1299,6 +1406,10 @@ export function apply(ctx) {
     const [text, setText] = React.useState('')
     const [q, setQ] = React.useState('')
     const [archives, setArchives] = React.useState(false)
+    const [agents, setAgents] = React.useState([])
+    const [agentFacet, setAgentFacet] = React.useState([])
+    // Main chats whose launched missions are shown (collapsed by default).
+    const [expanded, setExpanded] = React.useState([])
     const [tags, setTags] = React.useState([])
     const [rules, setRules] = React.useState([])
     const [views, setViews] = React.useState([])
@@ -1345,29 +1456,34 @@ export function apply(ctx) {
     React.useEffect(() => {
       const mine = ++latest.current
       setStatus((s) => (s === 'ready' ? s : 'loading'))
-      call(buildListPath(tab, { tags: selected, match, q, archives }))
+      call(buildListPath(tab, { tags: selected, match, q, archives, agents }))
         .then((body) => {
           if (mine !== latest.current) return
           const list = tab === 'tasks' ? body?.tasks : body?.missions
           setItems(Array.isArray(list) ? list : [])
+          if (tab === 'missions') setAgentFacet(Array.isArray(body?.agents) ? body.agents : [])
           setTruncated(!!body?.window?.truncated)
           setStatus('ready')
         })
         .catch(() => mine === latest.current && setStatus('error'))
-    }, [tab, selected, match, q, archives, tick])
+    }, [tab, selected, match, q, archives, agents, tick])
 
-    // A picked row that leaves the list (filter, archive) leaves the selection: a bulk
-    // action never reaches a row the person cannot see.
+    // Missions are grouped under the main chat that launched them; tasks stay flat.
+    const rows = tab === 'missions' ? visibleRows(groupByMainChat(items), expanded) : items.map((item) => ({ item, depth: 0, count: 0 }))
+    const shown = rows.map((r) => r.item)
+
+    // A picked row that leaves the screen (filter, archive, a group folded) leaves the
+    // selection: a bulk action never reaches a row the person cannot see.
     React.useEffect(() => {
-      setPicks((cur) => keepListed(cur, items))
-    }, [items])
+      setPicks((cur) => keepListed(cur, shown))
+    }, [items, expanded, tab])
 
     const clearPicks = () => {
       setPicks(NO_SELECTION)
       setBulkTags(false)
     }
     const pickedItems = items.filter((item) => picks.ids.includes(item.id))
-    const order = items.map((item) => item.id)
+    const order = shown.map((item) => item.id)
     const pick = (item, shift) => setPicks((cur) => ({ ids: pickRange(order, cur.ids, cur.anchor, item.id, shift), anchor: item.id }))
     const pickAll = () => setPicks((cur) => ({ ids: toggleVisible(order, cur.ids), anchor: null }))
 
@@ -1418,15 +1534,16 @@ export function apply(ctx) {
       setText(s.text)
       setQ(s.text)
       setArchives(s.archives)
+      setAgents(s.agents)
     }
     const applyView = (view) => {
       applyFilter(view.filter)
       setTab('missions')
     }
-    const currentFilter = viewFilterOf({ tags: selected, match, q: text, archives })
+    const currentFilter = viewFilterOf({ tags: selected, match, q: text, archives, agents })
     const open = (item) => ctx.navigate(targetPath(tab, item))
     const bar = sortTags(tags, tab).filter((x) => ((tab === 'tasks' ? x.task_count : x.mission_count) ?? 0) > 0 || selected.includes(x.id))
-    const filtering = selected.length > 0 || q !== '' || text !== ''
+    const filtering = selected.length > 0 || q !== '' || text !== '' || (tab === 'missions' && agents.length > 0)
 
     const actions = h(
       React.Fragment,
@@ -1467,7 +1584,19 @@ export function apply(ctx) {
                   ? h(IconButton, { label: archives ? t('filter.hideArchives') : t('filter.showArchives'), pressed: archives, onClick: () => setArchives((v) => !v) }, archiveIcon(14))
                   : null,
               ),
-          h(TagBar, { tags: bar, selected, onToggle: (id) => setSelected((cur) => toggleId(cur, id)), match, onMatch: setMatch }),
+          h(
+            'div',
+            { style: { ...S.line, alignItems: 'flex-start', gap: 6 } },
+            tab === 'missions'
+              ? h(AgentFilter, {
+                  options: agentOptions(agentFacet, agents),
+                  selected: agents,
+                  onToggle: (name) => setAgents((cur) => toggleId(cur, name)),
+                  onClear: () => setAgents([]),
+                })
+              : null,
+            h('div', { style: { flex: 1, minWidth: 0 } }, h(TagBar, { tags: bar, selected, onToggle: (id) => setSelected((cur) => toggleId(cur, id)), match, onMatch: setMatch })),
+          ),
           status === 'error'
             ? h('div', { role: 'alert', style: S.note }, t('errors.unavailable'))
             : status === 'loading'
@@ -1486,7 +1615,20 @@ export function apply(ctx) {
                     ? h(
                         'ul',
                         { style: { listStyle: 'none', margin: '0 -6px', padding: 0, display: 'flex', flexDirection: 'column', gap: 1 } },
-                        items.map((item) => h(Row, { key: item.id, tab, item, onOpen: open, picked: picks.ids.includes(item.id), onPick: pick })),
+                        rows.map(({ item, depth, count }) =>
+                          h(Row, {
+                            key: item.id,
+                            tab,
+                            item,
+                            onOpen: open,
+                            picked: picks.ids.includes(item.id),
+                            onPick: pick,
+                            depth,
+                            count,
+                            expanded: expanded.includes(item.id),
+                            onExpand: (id) => setExpanded((cur) => toggleId(cur, id)),
+                          }),
+                        ),
                       )
                     : h('div', { style: S.note }, filtering ? t('list.empty') : t('list.emptyAll')),
                   truncated ? h('div', { style: S.note }, t('list.truncated')) : null,

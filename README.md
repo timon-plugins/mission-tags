@@ -31,8 +31,15 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
   an archive icon that shows or hides archived missions.
 - **Tag filter**: small pills (colour dot and name) on at most two lines; the rest sit behind a **+N**
   chip that lists every tag. With two tags or more chosen, a small **all / any** toggle appears.
+- **Agent filter** (Missions tab): an **Agents** chip next to the tag pills opens the list of agents
+  found by the other filters; tick one or several. It combines with tags, search and archives, and a
+  saved view keeps it. **All agents** clears it.
 - **Rows**: title on one line, then agent · age · status in grey and up to three tags (+N).
   Click a row to open the mission (a task opens the mission it launched, or the Kanban board).
+- **Grouped by main chat** (Missions tab): a mission launched from another one (a delegation, or a
+  Kanban task an orchestrator created) is folded under the conversation that launched it. That
+  row shows a count and an arrow that unfold or fold its missions. A mission whose parent is not
+  listed (filtered out, or too old) shows as a row of its own.
 - **Bulk actions**: hover or focus a row and a small box appears at its left; tick it to start a
   selection, Shift+click another box to pick the whole range, or tick the box next to the count to
   pick every row listed. While rows are picked, a compact bar replaces the tabs and search line:
@@ -128,7 +135,7 @@ Mounted by Timon under `/api/plugins/mission-tags/`, for a signed-in account onl
 | `POST /tags/:id/merge` | `{ intoId }` | Moves every assignment of `:id` to `intoId`, rewrites views and exclusions, leaves `:id`'s name as an alias, deletes `:id`. `{ tag }` (the target, counts updated); `400` if `intoId` = `:id`; `404` if either tag is not yours |
 | `GET /export` | | `{ format: "mission-tags/v1", exportedAt, tags, aliases, missionTags: [{ mission_id, tag, source }], taskTags, archives, exclusions, views, rules }`, tags named, never by id |
 | `POST /import` | `{ data: <export>, mode: "merge" }` | Merges an export in, never deletes. `{ created, merged, assigned, skipped }`; `400` on an unknown format or version, or a malformed entry (nothing written) |
-| `GET /missions` | `?tags=id1,id2&match=all\|any&q=text&archived=hide\|show\|only&view=id&limit=n` | `{ missions: [{ id, title, agent, status, started_at, ended_at, archived, archived_at, tags }], filter, window }` |
+| `GET /missions` | `?tags=id1,id2&match=all\|any&q=text&archived=hide\|show\|only&agents=a,b&view=id&limit=n` | `{ missions: [{ id, title, agent, parent_id, status, started_at, ended_at, archived, archived_at, tags }], agents, filter, window }` |
 | `GET /missions/:id` | | `{ mission_id, archived, archived_at, tags }` |
 | `PUT /missions/:id/tags` | `{ tagIds: [...] }` | Replaces the whole set. An automatic tag you leave out is removed and never put back; one you keep becomes yours. `{ mission_id, tags }` |
 | `POST /missions/:id/archive`, `DELETE /missions/:id/archive` | | `{ mission_id, archived, archived_at }` |

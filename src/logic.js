@@ -3,8 +3,8 @@
 
 export const RULE_KINDS = ['project', 'agent', 'feature']
 
-/** Query string of `GET /missions` or `GET /tasks`. Archives only concern missions. */
-export function buildListPath(tab, { tags = [], match = 'all', q = '', archives = false } = {}) {
+/** Query string of `GET /missions` or `GET /tasks`. Archives and agents only concern missions. */
+export function buildListPath(tab, { tags = [], match = 'all', q = '', archives = false, agents = [] } = {}) {
   const params = []
   if (tags.length) {
     params.push(`tags=${encodeURIComponent(tags.join(','))}`)
@@ -13,6 +13,7 @@ export function buildListPath(tab, { tags = [], match = 'all', q = '', archives 
   const text = String(q).trim()
   if (text) params.push(`q=${encodeURIComponent(text)}`)
   if (tab === 'missions') params.push(`archived=${archives ? 'show' : 'hide'}`)
+  if (tab === 'missions' && agents.length) params.push(`agents=${encodeURIComponent(agents.join(','))}`)
   return `${tab === 'tasks' ? 'tasks' : 'missions'}${params.length ? `?${params.join('&')}` : ''}`
 }
 
@@ -88,8 +89,8 @@ export function validNewTag(raw, tags) {
 }
 
 /** The filter a view stores, from the widget's state. */
-export function viewFilterOf({ tags = [], match = 'all', q = '', archives = false } = {}) {
-  return { tags: [...tags], match: match === 'any' ? 'any' : 'all', q: String(q).trim(), archived: archives ? 'show' : 'hide' }
+export function viewFilterOf({ tags = [], match = 'all', q = '', archives = false, agents = [] } = {}) {
+  return { tags: [...tags], match: match === 'any' ? 'any' : 'all', q: String(q).trim(), archived: archives ? 'show' : 'hide', agents: [...agents] }
 }
 
 /** Widget state from a stored view filter (`archived: 'only'` shows archives too). */
@@ -99,6 +100,7 @@ export function stateOfView(filter = {}) {
     match: filter.match === 'any' ? 'any' : 'all',
     text: typeof filter.q === 'string' ? filter.q : '',
     archives: filter.archived === 'show' || filter.archived === 'only',
+    agents: Array.isArray(filter.agents) ? filter.agents.filter((a) => typeof a === 'string') : [],
   }
 }
 
@@ -106,11 +108,64 @@ export function stateOfView(filter = {}) {
 export function sameFilter(a, b) {
   const norm = (f) => {
     const s = stateOfView(f)
-    return viewFilterOf({ tags: s.selected, match: s.match, q: s.text, archives: s.archives })
+    return viewFilterOf({ tags: s.selected, match: s.match, q: s.text, archives: s.archives, agents: s.agents })
   }
   const x = norm(a)
   const y = norm(b)
-  return x.match === y.match && x.q === y.q && x.archived === y.archived && x.tags.length === y.tags.length && x.tags.every((id) => y.tags.includes(id))
+  const sameSet = (p, q) => p.length === q.length && p.every((v) => q.includes(v))
+  return x.match === y.match && x.q === y.q && x.archived === y.archived && sameSet(x.tags, y.tags) && sameSet(x.agents, y.agents)
+}
+
+// ---- agents filter and grouping by main chat ---------------------------------
+
+/** Agents the picker offers: those the list answer names, plus the picked ones it no longer does. */
+export function agentOptions(available, picked) {
+  const all = new Set([...(available ?? []), ...(picked ?? [])].filter((a) => typeof a === 'string' && a))
+  return [...all].sort((a, b) => a.localeCompare(b))
+}
+
+/**
+ * Missions grouped under the main chat that launched them: each listed mission climbs its
+ * `parent_id` chain through the listed missions, and the highest one it reaches heads the
+ * group. A mission whose parent is not listed (filtered out, or too old) heads its own group.
+ * Heads keep the list order; `children` too.
+ */
+export function groupByMainChat(items) {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const headOf = (item) => {
+    let cur = item
+    const seen = new Set([cur.id])
+    while (cur.parent_id && byId.has(cur.parent_id) && !seen.has(cur.parent_id)) {
+      cur = byId.get(cur.parent_id)
+      seen.add(cur.id)
+    }
+    return cur.id
+  }
+  const climbed = new Map(items.map((item) => [item.id, headOf(item)]))
+  // A chain that loops has no top: each of its missions heads its own group.
+  const top = (item) => {
+    const head = climbed.get(item.id)
+    return climbed.get(head) === head ? head : item.id
+  }
+  const groups = new Map()
+  const heads = []
+  for (const item of items) {
+    const head = top(item)
+    if (!groups.has(head)) groups.set(head, [])
+    if (head === item.id) heads.push(item)
+    else groups.get(head).push(item)
+  }
+  return heads.map((item) => ({ item, children: groups.get(item.id) }))
+}
+
+/** The rows on screen, in order: each head, then its children when its group is expanded. */
+export function visibleRows(groups, expanded) {
+  const out = []
+  for (const g of groups) {
+    out.push({ item: g.item, depth: 0, count: g.children.length })
+    if (g.children.length && expanded.includes(g.item.id)) for (const child of g.children) out.push({ item: child, depth: 1, count: 0 })
+  }
+  return out
 }
 
 /** Checks a view name against the account's views (unique, any case); `exceptId` is the view being renamed. */

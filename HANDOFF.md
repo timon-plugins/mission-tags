@@ -531,6 +531,13 @@ la raison « à relancer sur Opus », sans bricoler.
   - **Non vérifié** (pas de navigateur) : le rendu réel, Échap dans un vrai `AnchoredPopover` (le code de Timon n'a
     pas pu être relu : seul le bundle est installé ; la doc dit « Escape closes it ») → recette R41-R46.
 
+- **Direct iterations** (retours de l'utilisateur en direct, branche `main`) :
+  - 2026-12-02 · Onglet Missions : missions lancées depuis une autre (délégation, tâche Kanban) repliées sous leur
+    chat principal (compteur + flèche) ; filtre par agent multi-choix à côté des tags, combiné aux tags, à la
+    recherche et aux archives, gardé dans les vues. Serveur : `parent_id` (lu de `parent_mission_id` de Timon) et
+    `agents` (choix offerts) dans `GET /missions`, `?agents=a,b`, `filter.agents` des vues. Tests :
+    `test/agents-grouping.test.mjs` ; double React partagé déplacé dans `test/react-double.mjs`. 160/160 verts.
+
 ## Journal des décisions
 
 Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives écartées, justification.

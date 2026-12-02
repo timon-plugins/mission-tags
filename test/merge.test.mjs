@@ -64,9 +64,9 @@ test('merge rewrites the views that cite the source, without a duplicate', async
   const none = (await w.call(ALICE, 'post', '/views', { name: 'None', filter: { tags: [other.id], q: 'x' } })).body.view
   await w.call(ALICE, 'post', `/tags/${old.id}/merge`, { intoId: neu.id })
   const views = new Map((await w.call(ALICE, 'get', '/views')).body.views.map((v) => [v.id, v.filter]))
-  assert.deepEqual(views.get(both.id), { tags: [neu.id, other.id], match: 'any', q: '', archived: 'hide' })
+  assert.deepEqual(views.get(both.id), { tags: [neu.id, other.id], match: 'any', q: '', archived: 'hide', agents: [] })
   assert.deepEqual(views.get(one.id).tags, [neu.id])
-  assert.deepEqual(views.get(none.id), { tags: [other.id], match: 'all', q: 'x', archived: 'hide' })
+  assert.deepEqual(views.get(none.id), { tags: [other.id], match: 'all', q: 'x', archived: 'hide', agents: [] })
 })
 
 test('merge carries exclusions over to the target, except where the target is carried', async () => {

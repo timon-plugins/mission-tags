@@ -26,7 +26,13 @@
     "matchAllLabel": "Items with all the selected tags. Switch to any of them",
     "matchAnyLabel": "Items with any of the selected tags. Switch to all of them",
     "showArchives": "Show archives",
-    "hideArchives": "Hide archives"
+    "hideArchives": "Hide archives",
+    "agents": "Agents",
+    "agentsLabel": "Filter by agent",
+    "agentsActive": "Agents: {names}. Change the agent filter",
+    "agentCount": "{count} agents",
+    "noAgents": "No agent in this list.",
+    "agentsClear": "All agents"
   },
   "list": {
     "count": "{count, plural, =0 {Nothing to show} one {# item} other {# items}}",
@@ -164,5 +170,9 @@
       "format": "This export format is not supported.",
       "large": "The file is too large."
     }
+  },
+  "group": {
+    "show": "{count, plural, one {Show the mission launched from this chat} other {Show the # missions launched from this chat}}",
+    "hide": "{count, plural, one {Hide the mission launched from this chat} other {Hide the # missions launched from this chat}}"
   }
 }
