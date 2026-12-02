@@ -12,7 +12,7 @@
     "tasks": "Tâches"
   },
   "filter": {
-    "search": "Rechercher dans les titres, agents et tags",
+    "search": "Chercher dans les titres, agents, tags et conversations",
     "searchPlaceholder": "Rechercher",
     "clearSearch": "Effacer la recherche",
     "tags": "Filtrer par tag",

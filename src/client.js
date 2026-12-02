@@ -514,6 +514,8 @@ function Row({ tab, item, onOpen, picked, onPick, depth = 0, count = 0, expanded
         onClick: () => onOpen(item),
       },
       h('span', { style: { ...S.ellipsis, display: 'block', fontSize: 13, lineHeight: '18px', fontWeight: 500 } }, title),
+      // Found inside the conversation: what it says around the words searched.
+      item.match ? h('span', { title: item.match, style: { ...S.ellipsis, ...S.note, display: 'block', fontStyle: 'italic' } }, item.match) : null,
       h(
         'span',
         { style: { ...S.wrap, rowGap: 2 } },

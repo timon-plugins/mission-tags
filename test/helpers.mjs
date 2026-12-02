@@ -64,6 +64,16 @@ export function createMissions(all, currentUser) {
       this.calls.list.push(opts)
       return [...mine()].sort((a, b) => b.started_at - a.started_at).slice(0, opts.limit ?? 50)
     },
+    /** Full-text search over a fixture's `transcript` (what Timon indexes), the caller's only. */
+    async search(q, opts = {}) {
+      if (this.searchError) throw this.searchError
+      const needle = String(q).trim().toLocaleLowerCase()
+      const hits = mine()
+        .filter((m) => typeof m.transcript === 'string' && m.transcript.toLocaleLowerCase().includes(needle))
+        .slice(0, opts.limit ?? 30)
+        .map((m) => ({ mission_id: m.id, role: 'user', snippet: `…«${needle}»…` }))
+      return { q, count: hits.length, hits }
+    },
   }
 }
 

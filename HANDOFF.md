@@ -50,7 +50,8 @@ autre machine (voir « Distribution »).
 Manifeste visé : `apiVersion: 15`, `kind: ["widget"]` (+ ce que `chat.message.action` impose),
 `client.slots: ["cockpit.widget", "chat.message.action"]`, `migrations: "migrations"`.
 Permissions : `storage:sql`, `missions:read`, `events:subscribe`, `kanban:read`, `skills:write`.
-**Ne pas** demander `missions:transcript` : on n'a pas besoin du contenu des conversations.
+~~**Ne pas** demander `missions:transcript`~~ : levé le 2026-12-02 à la demande de l'utilisateur, pour la recherche
+dans le contenu des conversations (`ctx.missions.search`), et pour elle seule.
 
 ---
 
@@ -537,6 +538,10 @@ la raison « à relancer sur Opus », sans bricoler.
     recherche et aux archives, gardé dans les vues. Serveur : `parent_id` (lu de `parent_mission_id` de Timon) et
     `agents` (choix offerts) dans `GET /missions`, `?agents=a,b`, `filter.agents` des vues. Tests :
     `test/agents-grouping.test.mjs` ; double React partagé déplacé dans `test/react-double.mjs`. 160/160 verts.
+  - 2026-12-02 · Recherche dans le contenu des conversations : `GET /missions?q=` interroge aussi l'index plein texte de
+    Timon (`ctx.missions.search`, permission **`missions:transcript` ajoutée**, la section 2 l'excluait), ramène les
+    conversations hors de la fenêtre récente, et renvoie `match` (extrait) affiché en gris sous le titre. Sans la
+    permission, repli sur titres/agents/tags. Test de non-régression `test/content-search.test.mjs` (« programmation »).
 
 ## Journal des décisions
 

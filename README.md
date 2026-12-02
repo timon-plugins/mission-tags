@@ -27,7 +27,8 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
 - **Views**: compact chips, **All** (no filter) then your saved views; the small **+** saves the
   current filters under a name (Enter). Each view's **…** menu (shown on hover or focus) updates it with
   the current filters, renames it, moves it left or right, or deletes it (with a confirmation).
-- **Missions / Tasks** tabs, a compact search field (title, agent and tag names; Escape clears it) and
+- **Missions / Tasks** tabs, a compact search field (title, agent and tag names, and for missions what was
+  said in the conversation, older ones included, with the matching passage in grey; Escape clears it) and
   an archive icon that shows or hides archived missions.
 - **Tag filter**: small pills (colour dot and name) on at most two lines; the rest sit behind a **+N**
   chip that lists every tag. With two tags or more chosen, a small **all / any** toggle appears.
@@ -115,6 +116,7 @@ its owner's account. Turn the **feature** rule off to refuse it.
 | `storage:sql` | The plugin's own SQLite database (tags, archives, views, rules, missions seen starting). |
 | `missions:read` | Read the title, agent and status of the caller's missions, and check a mission is the caller's before tagging or archiving it. The plugin never reads, stores or shows a mission's prompt, summary or conversation. |
 | `events:subscribe` | Hear missions start, change title and end, and Kanban tasks being created and updated, to put the automatic tags. |
+| `missions:transcript` | Search inside the caller's conversations (Timon's full-text index), for the widget's search field only. Nothing is stored. |
 | `kanban:read` | Read the caller's Kanban tasks (title, agent, status, the mission they launched). Never a task's description, comments or reasons. |
 | `skills:write` (sensitive) | Install the `mission-tags-feature` skill. It never attaches it to an agent and never pre-authorises a tool. |
 | `http:public` (sensitive) | Open the single route an agent calls without a session, `POST /agent/feature`. Timon limits it to 60 requests a minute per address and 64 KB per body, and refuses cross-site calls. |

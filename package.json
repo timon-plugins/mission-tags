@@ -31,7 +31,7 @@
     "kind": ["widget"],
     "label": "Mission tags",
     "description": "Tag, archive, filter and save views of your missions.",
-    "permissions": ["storage:sql", "missions:read", "events:subscribe", "kanban:read", "skills:write", "http:public"],
+    "permissions": ["storage:sql", "missions:read", "missions:transcript", "events:subscribe", "kanban:read", "skills:write", "http:public"],
     "migrations": "migrations",
     "routes": {
       "publicPaths": [{ "method": "POST", "path": "/agent/feature" }]

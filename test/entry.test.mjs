@@ -122,10 +122,11 @@ test('manifest: API 15, own database, the phase-2 permissions, the agent route p
     'http:public',
     'kanban:read',
     'missions:read',
+    'missions:transcript',
     'skills:write',
     'storage:sql',
   ])
-  assert.equal(pkg.timon.permissions.includes('missions:transcript'), false)
+  // missions:transcript only feeds the search inside conversations (asked 2026-12-02).
   assert.deepEqual(pkg.timon.routes.publicPaths, [{ method: 'POST', path: '/agent/feature' }])
   assert.deepEqual(pkg.files.sort(), ['LICENSE', 'README.md', 'lib/', 'migrations/'])
 })
