@@ -236,5 +236,9 @@
     "noProject": "Sans projet",
     "none": "Aucun agent pour lancer une mission.",
     "failed": "Impossible de lire les agents."
+  },
+  "open": {
+    "chatCard": "Ouvrir les missions dans la carte de chat du cockpit",
+    "chatCardHint": "Un clic affiche la mission dans la carte de chat de l’agent au lieu de la page de chat. Requiert Timon avec l’API client 22."
   }
 }

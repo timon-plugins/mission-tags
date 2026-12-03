@@ -75,6 +75,12 @@ second tab, Kanban tasks, newest first. Everything is dense and drawn with Timon
 - **Data**: **Export** downloads `mission-tags-YYYY-MM-DD.json` (every tag, assignment, archive,
   exclusion, view and rule of your account); **Import…** picks such a file and merges it into your
   account, then shows what it created, matched, added and skipped.
+- **Open in the cockpit chat card** (gear panel, on by default): on the cockpit, a mission clicked
+  in the widget (a row, **Open here** in the right-click menu, or a task that has a mission) shows
+  in the agent-chat card, in place, instead of the chat page. This needs Timon with client API 22
+  (the `openChat` export of `@timon/ui`): on an older Timon the switch does nothing visible and
+  the click goes to the chat page, as it does when no visible chat card takes the mission. The
+  choice is kept in this browser.
 
 Merging tag A into tag B moves every mission and task of A to B (no duplicate; where both were on one
 item, the stronger origin stays: yours, then the agent's, then inherited, then a rule's), points the

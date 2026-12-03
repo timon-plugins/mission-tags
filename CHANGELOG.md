@@ -30,6 +30,11 @@ Notable changes to the mission-tags plugin. The format follows
 - The mission on screen, and the one whose right-click menu is open, have their own background;
   a click shows at once.
 - A running mission shows a pulsing dot, like Timon's Missions list.
+- **Open in the cockpit chat card**: on the cockpit, a mission clicked in the widget (a row,
+  the right-click menu's **Open here**, or a task that has a mission) shows in the agent-chat
+  card, in place, instead of the chat page. A setting in the gear panel turns it off (on by
+  default). Needs Timon with client API 22 (the `openChat` export of `@timon/ui`); on an older
+  Timon, or when no visible chat card takes the mission, the click goes to the chat page as before.
 
 ### Changed
 

@@ -172,7 +172,9 @@ export const createTranslator = () => (key) => key
 export const formatRelativeTime = () => '3 min'
 export const openInIsland = (content, opts) => (globalThis.__mtIsland ? globalThis.__mtIsland(content, opts) : false)
 export const confirmAction = (o) => globalThis.__mtConfirm(o)
-export const useChatMessage = () => ({ role: 'agent', missionId: 'm1' })`,
+export const useChatMessage = () => ({ role: 'agent', missionId: 'm1' })
+// Client API 22: present only when a test sets globalThis.__mtOpenChat before loading.
+export const openChat = globalThis.__mtOpenChat`,
     }
     const urls = {}
     for (const [name, code] of Object.entries(stubs)) {
@@ -199,7 +201,7 @@ export const useChatMessage = () => ({ role: 'agent', missionId: 'm1' })`,
  * `agents` (the picker's choices), `tags`, and `fetch` for Timon's own routes. Every request
  * is recorded in `requests`.
  */
-export async function mountWidget(rel, { missions = [], agents = [], tags = [], views = [], fetch: fetchStub } = {}) {
+export async function mountWidget(rel, { missions = [], tasks = [], agents = [], tags = [], views = [], fetch: fetchStub } = {}) {
   const rt = createRuntime()
   const mod = await load(rel, rt)
   const requests = []
@@ -218,6 +220,7 @@ export async function mountWidget(rel, { missions = [], agents = [], tags = [], 
         body = { tag }
       } else if (path === 'tags') body = { tags }
       else if (path === 'rules') body = { rules: [] }
+      else if (path === 'tasks' || path.startsWith('tasks?')) body = { tasks }
       else if (path === 'views' && !init?.method) body = { views }
       else if (path === 'views') body = { view: { id: 'v1', name: 'Saved', filter: JSON.parse(init.body).filter } }
       else if (path === 'missions/bulk') {
