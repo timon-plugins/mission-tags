@@ -585,6 +585,16 @@ la raison « à relancer sur Opus », sans bricoler.
     relevé chaque seconde (les liens de Timon ne préviennent pas). Mission `running` : point `--warning` avec halo
     `ping`, comme `WorkingDot` du rail Missions de Timon. Test `keep-state`.
 
+- **Ouvrir une mission dans la carte de chat du cockpit** (tâche Kanban, 2026-12-03) : un clic sur une ligne de
+  mission, « Ouvrir ici » du menu clic droit ou une tâche qui a une mission appelle `openChat({ agent, missionId })`
+  de `@timon/ui` (**API client 22**, branche `feat/sdk-open-chat` de timon-core, pas encore publiée) ; `true` → rien
+  d'autre (la ligne passe en surbrillance), `false` / absent / exception → `openHref(targetPath(...))` comme avant.
+  Îlots gauche/droite, Nouvelle mission et fork inchangés. Décision pure `openMode` dans `logic.js`. Réglage dans le
+  popover de l'engrenage (D20). `apiVersion` reste 15. Tests : `openMode` + 5 cas de clic (src et lib) dans
+  `test/widget.test.mjs` ; double `openChat` piloté par `globalThis.__mtOpenChat` et lignes de tâches dans
+  `mountWidget` (`test/react-double.mjs`). 205/205 verts. README (section widget) et CHANGELOG [Unreleased].
+  **Non vérifié en vrai** : aucune instance ne sert encore l'API 22 → recette R47 sur un Timon qui l'a.
+
 ## Journal des décisions
 
 Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives écartées, justification.
@@ -830,6 +840,21 @@ Chaque décision prise sans l'utilisateur : date, phase, décision, alternatives
     la pastille correspondante (casse ignorée) porte en plus une coche blanche ou noire selon `readableOn` ; une
     couleur hors palette ne coche rien mais garde sa bulle. Le champ hex garde la valeur en placeholder et se vide
     après un enregistrement (déjà le cas). Infobulle = `title` natif (pas de `Tooltip` du kit dans un popover).
+- **D20 — 2026-12-03, ouverture dans la carte de chat du cockpit (`openChat`, API client 22).**
+  - **Détection sans relever `apiVersion`** : `import * as timonUi from '@timon/ui'` puis
+    `typeof timonUi.openChat === 'function'`. Timon sert `@timon/ui` comme un vrai module ES de `export const …`
+    (`app/src/lib/plugin-host/platform-modules.ts`) : un import nommé d'un export absent est une erreur de liaison qui
+    empêcherait tout le plugin de charger sur un Timon < 22. `scripts/build.mjs` ne touche pas cet import. Relever
+    `apiVersion` à 22 ferait refuser le plugin par le Timon.app actuel : écarté. Forme confirmée par timon-core.
+  - **Réglage côté navigateur** (`usePref('openInChatCard', true)`, `localStorage`, clé `mission-tags:openInChatCard`) :
+    les préférences d'affichage du widget (filtres montrés, bloc replié) vivent déjà là ; les seuls réglages serveur de
+    l'engrenage sont les règles d'auto-tag, données du compte et non affichage. Pas de route ni de migration.
+  - **Interrupteur toujours affiché**, même sur un Timon < 22 (la ligne d'aide dit qu'il faut l'API 22) : le masquer
+    selon la version aurait caché le réglage sans explication. Sans `openChat`, il ne change rien de visible.
+  - **Repli** : `openChat` qui renvoie autre chose que `true` ou qui lève → `openHref` comme avant (une carte dans une
+    zone masquée renvoie `false`).
+  - **Surbrillance** : la carte ne change pas l'adresse de la page ; le widget retient la mission prise par la carte
+    pour la page du clic (`inCard`), oubliée dès qu'une adresse est ouverte (`openHref`).
 
 ## Cahier de recette
 
@@ -1142,6 +1167,17 @@ Prérequis : instance de dev démarrée (`sh scripts/dev-instance.sh start`, int
   bulle devient bleu ciel, **aucune** pastille cochée, le champ se vide et affiche `#0ea5e9` en gris. Même bulle dans
   « Couleur » d'un tag (R42) et dans la mini-palette du panneau Tag du chat (clic sur le point de couleur de « Nouveau
   tag… »). Thème sombre : la bulle reste visible (liseré). Interface en français : « Couleur actuelle : … ».
+- **R47. Ouvrir dans la carte de chat du cockpit** (2026-12-03 ; étapes 1-6 sur un Timon avec l'API client 22
+  seulement). Sur le cockpit, empiler le widget Mission tags et la carte de chat d'un agent (Ziggy) comme deux onglets
+  d'un même cadre. 1. Engrenage → en tête du panneau, interrupteur « Ouvrir les missions dans la carte de chat du
+  cockpit », **activé**, avec sa ligne d'aide. 2. Cliquer une mission d'un autre agent → l'onglet de la carte de chat
+  passe devant, l'agent est ajouté en avatar s'il manquait, la mission s'affiche ; l'adresse reste celle du cockpit et
+  la ligne du widget est en surbrillance. 3. Clic droit → « Ouvrir ici » → même chose ; « Ouvrir à droite / à gauche »
+  ouvre toujours un îlot. 4. Onglet Tâches : une tâche en cours (qui a une mission) → la carte ; une tâche en attente →
+  `/kanban`. 5. Désactiver l'interrupteur, cliquer une mission → page `/chat?agent=…&mission=…` comme avant ; recharger
+  la page : l'interrupteur reste désactivé. 6. Réactiver ; masquer la zone de la carte → un clic va sur `/chat`
+  (`openChat` renvoie `false`). 7. Sur le Timon.app actuel (API < 22) : le plugin charge, l'interrupteur est là, un
+  clic va sur `/chat` dans les deux positions.
 
 ## Brief d'une tâche de phase
 

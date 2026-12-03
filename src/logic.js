@@ -54,6 +54,17 @@ export function targetPath(tab, item) {
 }
 
 /**
+ * Where a click on a row shows its mission: `chat-card` when the setting is on, the host
+ * has `openChat` (client API 22) and the row names both an agent and a mission (the
+ * cockpit's agent-chat card shows it in place); `href` (the chat page) otherwise.
+ */
+export function openMode({ setting, available, tab, item }) {
+  const missionId = tab === 'missions' ? item?.id : item?.mission_id
+  if (!setting || !available || !missionId) return 'href'
+  return typeof item.agent === 'string' && item.agent ? 'chat-card' : 'href'
+}
+
+/**
  * How `href` is reached from the page at `current` (Timon's `chatNavigationMode`):
  * `none` when it is already on screen, `history` from a chat to another chat that names
  * its agent (a `pushState` switches the conversation in place), `reload` otherwise.

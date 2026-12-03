@@ -96,6 +96,19 @@ test('targetPath names the agent when the row knows it', () => {
   assert.equal(targetPath('missions', { id: 'm1', agent: null }), '/chat?mission=m1')
 })
 
+// 2026-12-03: a mission clicked on the cockpit shows in its agent-chat card (openChat, client API 22).
+test('openMode: chat card only with the setting, the host function, an agent and a mission', async () => {
+  const { openMode } = await import('../src/logic.js')
+  const mission = { id: 'm1', agent: 'acme.coder' }
+  assert.equal(openMode({ setting: true, available: true, tab: 'missions', item: mission }), 'chat-card')
+  assert.equal(openMode({ setting: false, available: true, tab: 'missions', item: mission }), 'href', 'setting off')
+  assert.equal(openMode({ setting: true, available: false, tab: 'missions', item: mission }), 'href', 'Timon < 22')
+  assert.equal(openMode({ setting: true, available: true, tab: 'missions', item: { id: 'm1', agent: null } }), 'href', 'no agent')
+  assert.equal(openMode({ setting: true, available: true, tab: 'missions', item: { id: 'm1', agent: '' } }), 'href', 'empty agent')
+  assert.equal(openMode({ setting: true, available: true, tab: 'tasks', item: { id: 't', mission_id: 'm1', agent: 'a' } }), 'chat-card')
+  assert.equal(openMode({ setting: true, available: true, tab: 'tasks', item: { id: 't', mission_id: null, agent: 'a' } }), 'href', 'task without mission: the board')
+})
+
 // 2026-12-02: same bug; a chat-to-chat move is a pushState, not a page load.
 test('chatNavigationMode follows Timon: none, history from chat to chat, reload otherwise', () => {
   const here = 'http://localhost:3010/chat?agent=a&mission=m1'
@@ -289,3 +302,104 @@ test('keepListed drops picked rows that left the list, and their anchor', async 
   assert.deepEqual(keepListed(sel, [{ id: 'a' }]), { ids: ['a'], anchor: null })
   assert.equal(keepListed(NO_SELECTION, []), NO_SELECTION)
 })
+
+// 2026-12-03: on the cockpit, a mission clicked in the widget shows in the agent-chat card
+// (`openChat`, client API 22) instead of the chat page; on an older Timon, or when the card
+// does not take it, the click still goes to /chat.
+const CARD_MISSIONS = [{ id: 'm1', title: 'First chat', agent: 'acme.coder', parent_id: null, status: 'completed', started_at: 2, tags: [], archived: false }]
+const CARD_TASKS = [
+  { id: 't1', title: 'Running task', agent: 'acme.reviewer', status: 'IN_PROGRESS', type: 'review', mission_id: 'm9', tags: [] },
+  { id: 't2', title: 'Pending task', agent: 'acme.coder', status: 'PENDING', type: 'code', mission_id: null, tags: [] },
+]
+
+async function mountWithOpenChat(rel, openChat) {
+  const { mountWidget } = await import('./react-double.mjs')
+  if (openChat) globalThis.__mtOpenChat = openChat
+  try {
+    return await mountWidget(rel, { missions: CARD_MISSIONS, tasks: CARD_TASKS })
+  } finally {
+    delete globalThis.__mtOpenChat
+  }
+}
+
+async function clickRow(w, title) {
+  const { find } = await import('./react-double.mjs')
+  find(w.rt.tree, (x) => x.type === 'button' && x.props.title === title)[0].props.onClick()
+  await w.settle()
+}
+
+const navigated = (w) => w.requests.filter((r) => r.method === 'NAVIGATE').map((r) => r.path)
+
+for (const rel of ['src/client.js', 'lib/client.js']) {
+  test(`${rel}: a mission click goes to the chat card when openChat takes it`, async () => {
+    const calls = []
+    const w = await mountWithOpenChat(rel, (target) => (calls.push(target), true))
+    try {
+      await clickRow(w, 'First chat')
+      assert.deepEqual(calls, [{ agent: 'acme.coder', missionId: 'm1' }])
+      assert.deepEqual(navigated(w), [], 'the page stays where it is')
+    } finally {
+      w.dispose()
+    }
+  })
+
+  test(`${rel}: openChat returning false or throwing falls back to the chat page`, async () => {
+    for (const openChat of [() => false, () => undefined, () => { throw new Error('boom') }]) {
+      const w = await mountWithOpenChat(rel, openChat)
+      try {
+        await clickRow(w, 'First chat')
+        assert.deepEqual(navigated(w), ['/chat?agent=acme.coder&mission=m1'])
+      } finally {
+        w.dispose()
+      }
+    }
+  })
+
+  test(`${rel}: without openChat (Timon < 22) a mission click goes to the chat page`, async () => {
+    const w = await mountWithOpenChat(rel, null)
+    try {
+      await clickRow(w, 'First chat')
+      assert.deepEqual(navigated(w), ['/chat?agent=acme.coder&mission=m1'])
+    } finally {
+      w.dispose()
+    }
+  })
+
+  test(`${rel}: the setting turned off keeps the chat page`, async () => {
+    const { find } = await import('./react-double.mjs')
+    const calls = []
+    const w = await mountWithOpenChat(rel, (target) => (calls.push(target), true))
+    try {
+      const { byLabel } = await import('./react-double.mjs')
+      byLabel(w.rt.tree, 'widget.settings')[0].props.onClick()
+      w.rt.rerender()
+      const toggle = find(w.rt.tree, (x) => x.type === 'Switch' && x.props['aria-label'] === 'open.chatCard')[0]
+      assert.ok(toggle, 'the settings popover offers the switch')
+      assert.equal(toggle.props.checked, true, 'on by default')
+      toggle.props.onCheckedChange(false)
+      await w.settle()
+      await clickRow(w, 'First chat')
+      assert.deepEqual(calls, [])
+      assert.deepEqual(navigated(w), ['/chat?agent=acme.coder&mission=m1'])
+    } finally {
+      w.dispose()
+    }
+  })
+
+  test(`${rel}: a task with a mission opens in the card, one without goes to the board`, async () => {
+    const { find } = await import('./react-double.mjs')
+    const calls = []
+    const w = await mountWithOpenChat(rel, (target) => (calls.push(target), true))
+    try {
+      find(w.rt.tree, (x) => x.props.id === 'mission-tags-tab-tasks')[0].props.onClick()
+      await w.settle()
+      await clickRow(w, 'Running task')
+      assert.deepEqual(calls, [{ agent: 'acme.reviewer', missionId: 'm9' }])
+      await clickRow(w, 'Pending task')
+      assert.equal(calls.length, 1, 'no mission: openChat is not called')
+      assert.deepEqual(navigated(w), ['/kanban'])
+    } finally {
+      w.dispose()
+    }
+  })
+}
