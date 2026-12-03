@@ -31,7 +31,10 @@ import {
   createTranslator,
   formatRelativeTime,
 } from '@timon/ui'
-import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, chatNavigationMode, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows, matchOptions, filterSummary, newMissionChoices, newMissionPath } from './logic.js'
+// Optional exports, read off the namespace: a named import of a name the host does not
+// serve (an older Timon) is a link error that would stop the whole plugin from loading.
+import * as timonUi from '@timon/ui'
+import { RULE_KINDS, buildListPath, toggleId, pruneIds, targetPath, chatNavigationMode, openMode, sortTags, validNewTag, DEFAULT_NEW_COLOR, viewFilterOf, stateOfView, sameFilter, moveId, validViewName, PALETTE, normalizeHex, paletteState, readableOn, tint, splitOverflow, NO_SELECTION, pickRange, visibleState, toggleVisible, tagState, bulkTagBody, bulkArchiveTo, applyBulk, keepListed, exportFileName, mergeTargets, readExport, agentOptions, groupByMainChat, visibleRows, matchOptions, filterSummary, newMissionChoices, newMissionPath } from './logic.js'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 
@@ -941,10 +944,17 @@ function SelectionBar({ count, tab, busy, tagRef, tagOpen, onTag, archiveTo, onA
   )
 }
 
-function Settings({ rules, onChange, tags, call, onTagsChanged }) {
+function Settings({ rules, onChange, tags, call, onTagsChanged, chatCard, onChatCard }) {
   return h(
     'div',
     { style: { ...S.popover, gap: 10, padding: 10, fontSize: 12 } },
+    h(
+      'div',
+      { style: { ...S.line, gap: 8 } },
+      h(Switch, { checked: !!chatCard, 'aria-label': t('open.chatCard'), onCheckedChange: (v) => onChatCard(!!v) }),
+      h('span', { style: { display: 'flex', flexDirection: 'column', minWidth: 0 } }, h('span', null, t('open.chatCard')), h('span', { style: S.note }, t('open.chatCardHint'))),
+    ),
+    h(Separator, null),
     h('strong', { style: { fontSize: 12, fontWeight: 600 } }, t('rules.title')),
     RULE_KINDS.map((kind) => {
       const rule = rules.find((r) => r.kind === kind)
@@ -1720,12 +1730,45 @@ export function apply(ctx) {
       return null
     }
   }
+  const pageOf = (href) => {
+    try {
+      return new URL(href).pathname
+    } catch {
+      return null
+    }
+  }
   const missionOnScreen = () => {
     const here = globalThis.window?.location?.href
-    return here ? missionOf(here) : lastOpened
+    if (!here) return lastOpened
+    return missionOf(here) ?? (inCard && pageOf(here) === inCard.page ? inCard.id : null)
   }
   /** Without a page (tests), the last mission opened stands for the one on screen. */
   let lastOpened = null
+  /** The mission the cockpit's chat card took, on the page it was taken from. */
+  let inCard = null
+
+  /**
+   * Shows a row's mission: in the cockpit's agent-chat card when the person wants it and
+   * the host has `openChat` (client API 22) and takes it, else on the chat page.
+   */
+  function openRow(tab, item, setting) {
+    if (openMode({ setting, available: typeof timonUi.openChat === 'function', tab, item }) === 'chat-card') {
+      const missionId = tab === 'missions' ? item.id : item.mission_id
+      let taken = false
+      try {
+        taken = timonUi.openChat({ agent: item.agent, missionId }) === true
+      } catch {
+        taken = false
+      }
+      if (taken) {
+        lastOpened = missionId
+        const here = globalThis.window?.location?.href
+        inCard = here ? { id: missionId, page: pageOf(here) } : null
+        return
+      }
+    }
+    openHref(targetPath(tab, item))
+  }
 
   /**
    * Opens a Timon address the way Timon's own Missions list does: from a chat to another
@@ -1734,6 +1777,7 @@ export function apply(ctx) {
    */
   function openHref(href) {
     lastOpened = missionOf(href) ?? lastOpened
+    inCard = null
     const win = globalThis.window
     const here = win?.location?.href
     const mode = here && win.history ? chatNavigationMode(href, here) : 'reload'
@@ -1781,6 +1825,8 @@ export function apply(ctx) {
     const [filtersOpen, setFiltersOpen] = usePref('filters', true)
     // The whole search and filter block folds into a one-line summary.
     const [collapsed, setCollapsed] = usePref('collapsed', false)
+    // A mission clicked shows in the cockpit's chat card (Timon with client API 22), not on /chat.
+    const [chatCard, setChatCard] = usePref('openInChatCard', true)
     // Right-click menu of a mission row: the row, where it opened, and its pin in Timon.
     const [menu, setMenu] = React.useState(null)
     const [pinned, setPinned] = React.useState(null)
@@ -1919,7 +1965,7 @@ export function apply(ctx) {
       } else if (kind === 'open') {
         if (opts.edge && openInIsland?.(chatIsland(item.agent, item.id), { edge: opts.edge })) return
         setOnScreen(item.id)
-        openHref(targetPath('missions', item))
+        openRow('missions', item, chatCard)
       } else if (kind === 'copy') {
         await navigator.clipboard?.writeText(opts.text).then(() => setNotice(t('menu.copied', { text: opts.text })), () => fail('menu.copyFailed'))
       } else if (kind === 'rename') {
@@ -2000,7 +2046,7 @@ export function apply(ctx) {
     const open = (item) => {
       const id = tab === 'missions' ? item.id : item.mission_id
       if (id) setOnScreen(id) // the click shows at once, even when the page has to load
-      openHref(targetPath(tab, item))
+      openRow(tab, item, chatCard)
     }
     const bar = sortTags(tags, tab).filter((x) => ((tab === 'tasks' ? x.task_count : x.mission_count) ?? 0) > 0 || selected.includes(x.id))
     // Picked values, always on screen: tags first, then agents (missions only).
@@ -2199,7 +2245,7 @@ export function apply(ctx) {
           h(
             AnchoredPopover,
             { open: settings, onClose: () => setSettings(false), anchorRef: gear, placement: 'below', label: t('rules.title'), width: 264, maxHeight: 560, sheet: true },
-            h(Settings, { rules, onChange: patchRule, tags, call, onTagsChanged: () => setTick((n) => n + 1) }),
+            h(Settings, { rules, onChange: patchRule, tags, call, onTagsChanged: () => setTick((n) => n + 1), chatCard, onChatCard: setChatCard }),
           ),
         ),
       ),

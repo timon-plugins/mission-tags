@@ -236,5 +236,9 @@
     "noProject": "No project",
     "none": "No agent to start a mission with.",
     "failed": "The agents could not be read."
+  },
+  "open": {
+    "chatCard": "Open missions in the cockpit chat card",
+    "chatCardHint": "A click shows the mission in the agent chat card instead of the chat page. Needs Timon with client API 22."
   }
 }
